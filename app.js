@@ -103,6 +103,10 @@ async function chargerCarte(nom) {
   const sols = [];
   for (let i = 0; i < 80; i++) { const h = toucheCarte(new THREE.Vector3(hasard(demi), 200, hasard(demi)), BAS, 400); if (h) sols.push(h.point.y); }
   niveauSol = sols.sort((a, b) => a - b)[Math.floor(sols.length * .3)] || 0;
+  const tous = [];
+  for (let i = 0; i < 500; i++) { const h = sol(hasard(demi * 1.7), niveauSol + 40, hasard(demi * 1.7)); if (h) tous.push(h.point); }
+  apparitions = tous.filter(p => Math.abs(p.y - niveauSol) < 2.5);
+  if (apparitions.length < 15) apparitions = tous;
   nomCarte = nom;
 }
 const sol = (x, y, z) => toucheCarte(new THREE.Vector3(x, y, z), BAS, 60);
@@ -110,12 +114,16 @@ function libre(p, dx, dz) {
   const d = Math.hypot(dx, dz);
   return !d || [.8, 1.5].every(h => !toucheCarte(new THREE.Vector3(p.x, p.y + h, p.z), new THREE.Vector3(dx / d, 0, dz / d), d + .35));
 }
-function pointLibre() {
-  for (let i = 0; i < 200; i++) {
-    const h = sol(hasard(demi * 1.6), niveauSol + 40, hasard(demi * 1.6));
-    if (h && Math.abs(h.point.y - niveauSol) < 1.5) return h.point;
+let apparitions = [];
+function pointLibre(loinDe) {
+  if (!apparitions.length) return new THREE.Vector3(0, niveauSol + 2, 0);
+  let mieux, score = -1;
+  for (let i = 0; i < 8; i++) {
+    const p = apparitions[Math.floor(Math.random() * apparitions.length)];
+    const d = loinDe ? p.distanceTo(loinDe) : Math.random();
+    if (d > score) { score = d; mieux = p; }
   }
-  return new THREE.Vector3(0, niveauSol + 2, 0);
+  return mieux.clone();
 }
 
 // Arme visible
@@ -197,23 +205,27 @@ function creerEnnemi(id, infos) {
     profil: { pseudo: id.startsWith('bot') ? 'Bot ' + (+id.slice(3) + 1) : 'Joueur', pp: PP_DEFAUT } };
   if (fs && infos.uid) fs.doc('profils/' + infos.uid).get()
     .then(d => { if (d.exists) e.profil = d.data(); }).catch(() => {});
+  e.bulle = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 10), new THREE.MeshBasicMaterial({ color: 0xff8a1f, wireframe: true, transparent: true, opacity: .7 }));
+  e.bulle.position.y = .95; e.bulle.visible = false; e.bulle.raycast = () => {};
+  g.add(e.bulle);
   equiper(e);
   return e;
 }
 function retirer(id) { scene.remove(ennemis[id].g); delete ennemis[id]; }
 
 function reapparaitre() {
-  joueur.pos.copy(pointLibre());
+  joueur.pos.copy(pointLibre(joueur.pos));
+  joueur.bouclier = performance.now() + 3000;
   joueur.vie = 100; joueur.vy = 0; recharge = 0;
   munitions = ARMES.map(a => a.mun);
 }
 function changerArme(i) {
-  if (reglages.couteau || (i !== 4 && !prog.armes.includes(ARMES[i].id))) i = 4;
+  if (reglages.couteau || !equipees().includes(i)) i = 4;
   arme = i; recharge = 0;
   montrerArme(i);
 }
 function ecran(nom) {
-  ['menu','attente','pause','fin','boutique'].forEach(e => $(e).classList.toggle('cache', e !== nom));
+  ['menu','attente','pause','fin','boutique','casier','touches'].forEach(e => $(e).classList.toggle('cache', e !== nom));
   $('hud').classList.toggle('cache', etat !== 'jeu');
 }
 
@@ -249,14 +261,14 @@ function entrer() {
       if (id === moi) continue;
       const j = tous[id], e = ennemis[id] || creerEnnemi(id, j);
       const gagne = e.k < BUT && j.k >= BUT;
-      e.k = j.k; e.g.position.set(j.x, j.y, j.z); e.g.rotation.y = j.r;
+      e.k = j.k; e.b = j.b; e.g.scale.y = j.a ? .75 : 1; e.g.position.set(j.x, j.y, j.z); e.g.rotation.y = j.r;
       if (gagne) return terminer(false);
     }
   });
 }
 function envoyer() {
   const p = joueur.pos;
-  base.child('joueurs/' + moi).set({ uid, x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
+  base.child('joueurs/' + moi).set({ uid, b: joueur.bouclier > performance.now(), a: !!touches[K.accroupir], x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
 }
 function nettoyer() {
   for (const id in ennemis) retirer(id);
@@ -286,6 +298,7 @@ function marquer() {
   if (joueur.k >= BUT) terminer(true);
 }
 function subir(n, auteur) {
+  if (performance.now() < joueur.bouclier) return;
   joueur.vie -= n; 
   if (joueur.vie > 0) return;
   if (db) base.child('coups/' + auteur).push({ kill: true });
@@ -294,12 +307,12 @@ function subir(n, auteur) {
 }
 function toucher(id, n) {
   const e = ennemis[id];
-  if (!e) return;
+  if (!e || e.b || e.bouclier > performance.now()) return;
   $('vise').classList.add('touche');
   setTimeout(() => $('vise').classList.remove('touche'), 100);
   if (db) return base.child('coups/' + id).push({ de: moi, n });
   e.vie -= n;
-  if (e.vie <= 0) { e.vie = 100; e.g.position.copy(pointLibre()); marquer(); }
+  if (e.vie <= 0) { e.vie = 100; e.g.position.copy(pointLibre(e.g.position)); e.cible = pointLibre(); e.bouclier = performance.now() + 3000; marquer(); }
 }
 
 const rayon = new THREE.Raycaster();
@@ -352,10 +365,11 @@ addEventListener('keydown', e => {
   touches[e.code] = true;
   if (etat !== 'jeu' || e.repeat) return;
   const t = performance.now() / 1000;
-  const n = ['Digit1','Digit2','Digit3','Digit4','Digit5'].indexOf(e.code);
-  if (n >= 0) changerArme(n);
-  if (e.code === 'KeyR') recharger(t);
-  if ((e.code === 'ShiftLeft' || e.code === 'KeyC') && joueur.sol) { joueur.glisse = .7; son('glissade'); }
+  if (e.code === K.couteau) changerArme(4);
+  if (e.code === K.pistolet) changerArme(0);
+  if (e.code === K.principale) changerArme(principale());
+  if (e.code === K.recharger) recharger(t);
+  if (e.code === K.glisser && joueur.sol) { joueur.glisse = .7; son('glissade'); }
   const c = cheats[e.code];
   if (c && prog.cheats.includes(e.code) && performance.now() > (c.pret || 0)) { c.fin = performance.now() + 5000; c.pret = performance.now() + 20000; }
 });
@@ -422,7 +436,7 @@ function bouger(dt) {
   const av = (touches.KeyW ? 1 : 0) - (touches.KeyS ? 1 : 0);
   const cote = (touches.KeyD ? 1 : 0) - (touches.KeyA ? 1 : 0);
   joueur.glisse = Math.max(0, joueur.glisse - dt);
-  const v = (joueur.glisse ? 13 : 7) * (actif('KeyF') ? 1.7 : 1) * dt / (Math.hypot(av, cote) || 1);
+  const v = (joueur.glisse ? 13 : touches[K.accroupir] ? 3.5 : 7) * (actif('KeyF') ? 1.7 : 1) * dt / (Math.hypot(av, cote) || 1);
   const s = Math.sin(camera.rotation.y), c = Math.cos(camera.rotation.y), p = joueur.pos;
   for (const [dx, dz] of [[(-s * av + c * cote) * v, 0], [0, (-c * av - s * cote) * v]])
     if (libre(p, dx, dz)) { p.x += dx; p.z += dz; }
@@ -437,7 +451,7 @@ function bouger(dt) {
     son('mort');
     reapparaitre();
   }
-  camera.position.set(p.x, p.y + (joueur.glisse ? 1 : 1.65), p.z);
+  camera.position.set(p.x, p.y + (joueur.glisse ? 1 : touches[K.accroupir] ? 1.1 : 1.65), p.z);
 }
 function bots(dt, t) {
   for (const id in ennemis) {
@@ -611,7 +625,7 @@ function vignette(objet, i) {
 }
 function montrerArme(i) {
   vues.forEach((v, n) => v.groupe.visible = n === i);
-  [...$('cases').children].forEach((c, n) => { c.classList.toggle('choisie', n === i); c.classList.toggle('bloquee', n !== 4 && !prog.armes.includes(ARMES[n].id)); });
+  [...$('cases').children].forEach((c, n) => { c.classList.toggle('choisie', n === i); c.style.display = equipees().includes(n) ? '' : 'none'; c.classList.toggle('bloquee', n !== 4 && !prog.armes.includes(ARMES[n].id)); });
 }
 
 // ---------- Robot ----------
@@ -637,7 +651,7 @@ function equiper(e) {
   if (!robot || e.mixer) return;
   const s = THREE.SkeletonUtils.clone(robot.scene), { pied } = preparer(s);
   s.position.y = .05 - pied;
-  e.g.children.forEach(m => m.material.visible = false); // les boîtes restent pour les tirs
+  e.g.children.forEach(m => { if (m !== e.bulle && m.material) m.material.visible = false; }); // les boîtes restent pour les tirs
   e.g.add(s);
   e.mixer = new THREE.AnimationMixer(s);
   e.mixer.clipAction(robot.animations[0]).play();
@@ -738,6 +752,81 @@ function animer(dt, t) {
   poserBras(bras.L, modele.localToWorld(gauche), -1, a.mun ? .7 : .3, null);
 }
 
+// ---------- Casier, touches, boîtes ----------
+const K = { couteau: 'Digit1', pistolet: 'Digit2', principale: 'Digit3', recharger: 'KeyR', accroupir: 'KeyC', glisser: 'ShiftLeft' };
+let choix = 'fusil';
+try { const d = JSON.parse(localStorage.getItem('cheatffa') || '{}'); Object.assign(K, d.K); choix = d.choix || choix; } catch {}
+const garder = () => { try { localStorage.setItem('cheatffa', JSON.stringify({ K, choix })); } catch {} };
+function principale() {
+  const id = prog.armes.includes(choix) ? choix : ['fusil', 'ak', 'pompe'].find(a => prog.armes.includes(a));
+  return id ? ARMES.findIndex(a => a.id === id) : -1;
+}
+const equipees = () => [4, prog.armes.includes('pistolet') ? 0 : -1, principale()].filter(i => i >= 0);
+addEventListener('wheel', e => {
+  if (etat !== 'jeu' || !document.pointerLockElement) return;
+  const l = equipees();
+  changerArme(l[(l.indexOf(arme) + (e.deltaY > 0 ? 1 : l.length - 1)) % l.length]);
+});
+const bouton = (texte, clic, inactif) => Object.assign(document.createElement('button'), { textContent: texte, onclick: clic, disabled: !!inactif });
+function casier() {
+  ecran('casier');
+  const pris = principale();
+  $('principales').replaceChildren(...[1, 2, 3].map(i => {
+    const a = ARMES[i], a_moi = prog.armes.includes(a.id);
+    return bouton(`${a.nom}${!a_moi ? ' (verrouillée)' : i === pris ? ' ✓' : ''}`, () => { choix = a.id; garder(); casier(); }, !a_moi);
+  }));
+  $('fixes').textContent = `Couteau ✓  |  Pistolet ${prog.armes.includes('pistolet') ? '✓' : 'verrouillé (coffre)'}`;
+}
+let attend = null;
+const libelle = c => c.startsWith('Digit') ? c.slice(5) + ' / ' + '&é"\'('[+c.slice(5) - 1] : c.replace('Key', '');
+function menuTouches() {
+  ecran('touches');
+  $('listeTouches').replaceChildren(...Object.keys(K).map(a => bouton(`${a} : ${attend === a ? 'appuie sur une touche…' : libelle(K[a])}`, () => { attend = a; menuTouches(); })));
+}
+addEventListener('keydown', e => {
+  if (!attend) return;
+  e.preventDefault();
+  // Ctrl ferme l'onglet avec Z (W) ; les autres sont déjà prises
+  if (!/^Control|^Meta|^Escape$|^Key[WASDFVGE]$|^Space$/.test(e.code)) {
+    const autre = Object.keys(K).find(a => K[a] === e.code);
+    if (autre) K[autre] = K[attend];
+    K[attend] = e.code; garder();
+  }
+  attend = null; menuTouches();
+});
+$('ouvrirCasier').onclick = casier;
+$('ouvrirTouches').onclick = menuTouches;
+$('fermerCasier').onclick = $('fermerTouches').onclick = () => { attend = null; ecran('menu'); };
+
+function ouvrirBoite(texte, couleur) {
+  const b = $('boite');
+  b.style.setProperty('--c', couleur);
+  $('gain').textContent = texte;
+  b.className = ''; void b.offsetWidth; b.className = 'ouvre';
+  setTimeout(() => b.onclick = () => { b.className = 'cache'; b.onclick = null; boutique(); }, 2200);
+}
+$('pack').onclick = () => {
+  if (prog.pieces < 300) return boutique('Il faut 300 pièces.');
+  prog.pieces -= 300;
+  const n = Math.random() * 100, k = n < 55 ? 'KeyF' : n < 85 ? 'KeyV' : n < 97 ? 'KeyG' : 'KeyE';
+  const [nom, rarete] = BOUTIQUE[k], double = prog.cheats.includes(k);
+  if (double) { prog.pieces += 100; sauverProg(); } else debloquer(k);
+  ouvrirBoite(`${rarete} : ${nom}${double ? ' (doublon, +100)' : ''}`, { KeyF: '#b8c4d6', KeyV: '#3d9bff', KeyG: '#b45cff', KeyE: '#ffd23f' }[k]);
+};
+$('coffre').onclick = () => {
+  if (prog.pieces < 500) return boutique('Il faut 500 pièces.');
+  prog.pieces -= 500;
+  const gain = donnerArme(); sauverProg(); ouvrirBoite(gain, '#ff8a1f');
+};
+function boucliers(t) {
+  $('bouclier').className = etat === 'jeu' && performance.now() < joueur.bouclier ? '' : 'cache';
+  for (const e of Object.values(ennemis)) {
+    e.bulle.visible = !!e.b || e.bouclier > performance.now();
+    e.bulle.scale.setScalar(1 + Math.sin(t * 12) * .08);
+    e.bulle.rotation.y = t * 3;
+  }
+}
+
 let avant = performance.now();
 function boucle(maintenant) {
   requestAnimationFrame(boucle);
@@ -771,6 +860,7 @@ function boucle(maintenant) {
   }
   modele.visible = etat === 'jeu';
   if (bras) bras.s.visible = etat === 'jeu';
+  boucliers(t);
   rendu.render(scene, camera);
 }
 requestAnimationFrame(boucle);
