@@ -65,6 +65,21 @@ select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px
 @keyframes brille{60%,100%{left:140%}}
 @keyframes defile{to{transform:translateX(-100%)}}
 @media (prefers-reduced-motion:reduce){*,*::after{animation:none!important}}
+#bouclier{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 25px #ff8a1fcc;text-align:center;padding-top:18vh;color:#ffd23f;animation:onde .5s infinite alternate}
+#boite{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:radial-gradient(circle,#3a1d6a,#0d0e2a 70%);text-align:center}
+.coffre{position:relative;width:200px;height:150px;animation:secoue .15s 8}
+.coffre::before{content:"";position:absolute;inset:-60px;border-radius:50%;background:radial-gradient(var(--c),transparent 65%);opacity:0;animation:eclat .7s 1.3s forwards}
+.coffre i,.coffre b{position:absolute;left:0;width:100%;border:6px solid #ffd23f;border-radius:14px;background:linear-gradient(#7a3fd0,#2b2e63)}
+.coffre b{bottom:0;height:100px}
+.coffre i{top:0;height:56px;z-index:1;transform-origin:top;animation:couvercle .5s 1.25s forwards}
+#gain,#boite p{opacity:0;animation:surgit .5s 1.6s forwards}
+#gain{color:var(--c);text-shadow:0 0 24px var(--c)}
+#boite.cache,#bouclier.cache{display:none}
+@keyframes secoue{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes couvercle{to{transform:translateY(-90px) rotate(-22deg)}}
+@keyframes eclat{to{opacity:1;transform:scale(1.4)}}
+@keyframes surgit{0%{opacity:0;transform:scale(.2)}70%{opacity:1;transform:scale(1.2)}100%{opacity:1;transform:scale(1)}}
+@keyframes onde{to{box-shadow:inset 0 0 40px 8px #ff8a1f88}}
 </style>
 </head>
 <body>
@@ -87,13 +102,15 @@ select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px
   <label>Joueurs max (partie privée) <select id="max"><option>2</option><option>4</option><option selected>8</option><option>12</option><option>16</option></select></label>
   <label><input type="checkbox" id="couteau"> Couteau uniquement</label>
   <button id="ouvrirBoutique">Boutique, battle pass et cadeau</button>
+  <button id="ouvrirCasier">Casier</button>
+  <button id="ouvrirTouches">Touches</button>
   <button id="jouer">Partie publique</button>
   <button id="creer">Créer une partie privée</button>
   <div class="ligne">
     <input id="code" maxlength="6" placeholder="CODE" aria-label="Code de la partie privée">
     <button id="rejoindre">Rejoindre</button>
   </div>
-  <p>ZQSD bouger, Espace sauter, Maj glisser, R recharger, 1 à 5 armes<br>Cheats : achetés en boutique : F vitesse, V super saut, G wallhack, E aimbot</p>
+  <p>ZQSD bouger, Espace sauter, autres commandes dans Touches<br>Cheats : achetés en boutique : F vitesse, V super saut, G wallhack, E aimbot</p>
 </section>
 <section class="ecran cache" id="boutique">
   <h2>Boutique de cheats</h2><p id="solde"></p><button id="cadeau">Cadeau du jour (+200)</button>
@@ -106,6 +123,16 @@ select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px
   <p>Commun 55 %, Rare 30 %, Épique 12 %, Légendaire 3 %</p>
   <h2 id="resultatPack" role="status"></h2><button id="fermer">Retour</button>
 </section>
+<section class="ecran cache" id="casier">
+  <h2>Casier</h2><p id="fixes"></p><p>Choisis ton arme principale :</p>
+  <div id="principales" class="ligne" style="flex-wrap:wrap"></div><button id="fermerCasier">Retour</button>
+</section>
+<section class="ecran cache" id="touches">
+  <h2>Touches</h2><p>Clique sur une action puis appuie sur la nouvelle touche. La molette change aussi d’arme.</p>
+  <div id="listeTouches" class="ligne" style="flex-wrap:wrap"></div><button id="fermerTouches">Retour</button>
+</section>
+<div id="bouclier" class="cache">Bouclier actif</div>
+<div id="boite" class="cache" role="status"><div class="coffre"><i></i><b></b></div><h2 id="gain"></h2><p>Clique pour continuer</p></div>
 <section class="ecran cache" id="attente"><h2>Recherche d’une partie…</h2></section>
 <section class="ecran cache" id="pause">
   <h2>Prêt ?</h2>
