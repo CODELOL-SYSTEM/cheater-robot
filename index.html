@@ -1,1 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHEAT FFA</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{overflow:hidden;background:#1b1d4a;color:#f4f2ff;font:500 18px 'Chakra Petch',sans-serif}
+canvas{display:block}
+.ecran{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:16px;padding:8vw;background:linear-gradient(100deg,#1b1d4af2 45%,#1b1d4a88)}
+.cache,.ecran.cache,#hud.cache{display:none}
+h1{font-size:clamp(48px,10vw,120px);line-height:.95;text-shadow:5px 5px 0 #ff3d9a}
+h2{font-size:42px}
+button{font:700 22px 'Chakra Petch',sans-serif;background:#ffd23f;color:#1b1d4a;border:0;padding:14px 38px;cursor:pointer}
+button:hover,button:focus-visible{background:#fff;outline:3px solid #ff3d9a}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 3px #000}
+#hud div{position:absolute}
+#vise{left:50%;top:50%;transform:translate(-50%,-50%);font-size:28px}
+#vise.touche{color:#ff3d9a;font-size:46px}
+#vie{left:24px;bottom:20px;font-size:34px}
+#arme{right:24px;bottom:20px;font-size:26px;text-align:right}
+#score{left:0;right:0;top:14px;text-align:center}
+#pouvoirs{left:24px;top:56px;white-space:pre-line;font-size:15px}
+#profil{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#pp{width:72px;height:72px;border-radius:50%;border:3px solid #ffd23f}
+#pseudo{font:inherit;padding:10px;width:200px}
+#profil button{font-size:16px;padding:10px 16px}
+#liste{right:20px;top:56px}
+#liste p{margin-bottom:4px}
+#liste img{width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:8px}
+.ecran{justify-content:safe center;overflow-y:auto}
+.ecran>*{flex-shrink:0}
+.ligne{display:flex;gap:10px}
+#code{font:inherit;width:140px;padding:10px;text-transform:uppercase}
+#salle{user-select:all}
+#cases{left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px}
+#cases img{width:96px;height:52px;background:#1b1d4acc;border:2px solid #6f78c9}
+#cases img.choisie{border-color:#ffd23f}
+</style>
+</head>
+<body>
+<div id="hud" class="cache">
+  <div id="score"></div><div id="vise">+</div><div id="vie"></div><div id="arme"></div><div id="pouvoirs"></div><div id="liste"></div><div id="cases"></div>
+</div>
+<section class="ecran" id="menu">
+  <h1>CHEAT<br>FFA</h1>
+  <p>Chacun pour soi. Le premier à 15 éliminations gagne.</p>
+  <div id="profil">
+    <img id="pp" alt="Ta photo de profil">
+    <input id="pseudo" maxlength="16" aria-label="Ton pseudo">
+    <button id="choisir">Changer ma photo</button>
+    <input type="file" id="fichier" accept="image/*" hidden>
+  </div>
+  <p id="message" role="status"></p>
+  <label>Carte <select id="map"><option value="fps_shooter_game_arena_map_v3">Arène</option><option value="town_arena_tdm_shooting_map">Ville</option><option value="low_poly_industrial_zone">Zone industrielle</option><option value="desert_map">Désert</option></select></label>
+  <label>Joueurs max (partie privée) <select id="max"><option>2</option><option>4</option><option selected>8</option><option>12</option></select></label>
+  <label><input type="checkbox" id="couteau" checked> Couteau uniquement</label>
+  <button id="ouvrirBoutique">Boutique et battle pass</button>
+  <button id="jouer">Partie publique</button>
+  <button id="creer">Créer une partie privée</button>
+  <div class="ligne">
+    <input id="code" maxlength="6" placeholder="CODE" aria-label="Code de la partie privée">
+    <button id="rejoindre">Rejoindre</button>
+  </div>
+  <p>ZQSD bouger, Espace sauter, Maj glisser, R recharger, 1 à 5 armes<br>Cheats : achetés en boutique : F vitesse, V super saut, G wallhack, E aimbot</p>
+</section>
+<section class="ecran cache" id="boutique">
+  <h2>Boutique de cheats</h2><p id="solde"></p><p id="passe"></p>
+  <div id="articles" class="ligne" style="flex-wrap:wrap"></div>
+  <button id="pack">Ouvrir un pack (300)</button>
+  <p>Commun 55 %, Rare 30 %, Épique 12 %, Légendaire 3 %</p>
+  <h2 id="resultatPack" role="status"></h2><button id="fermer">Retour</button>
+</section>
+<section class="ecran cache" id="attente"><h2>Recherche d’une partie…</h2></section>
+<section class="ecran cache" id="pause">
+  <h2>Prêt ?</h2>
+  <p id="salle"></p>
+  <button id="reprendre">Entrer dans l’arène</button>
+  <button id="quitter">Retour au menu</button>
+</section>
+<section class="ecran cache" id="fin"><h2 id="resultat"></h2><button id="retour">Retour au menu</button></section>
 
+<script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
