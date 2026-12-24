@@ -38,6 +38,12 @@ button:hover,button:focus-visible{background:#fff;outline:3px solid #ff3d9a}
 #cases{left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px}
 #cases img{width:96px;height:52px;background:#1b1d4acc;border:2px solid #6f78c9}
 #cases img.choisie{border-color:#ffd23f}
+#passe{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding-bottom:8px}
+#passe div{flex:0 0 110px;white-space:pre-line;text-align:center;padding:10px;border:2px solid #6f78c9;font-size:15px}
+#passe .dispo{border-color:#ffd23f}
+#passe .pris{opacity:.5}
+#cases img.bloquee{opacity:.25}
+button:disabled{opacity:.45;cursor:default}
 </style>
 </head>
 <body>
@@ -54,10 +60,10 @@ button:hover,button:focus-visible{background:#fff;outline:3px solid #ff3d9a}
     <input type="file" id="fichier" accept="image/*" hidden>
   </div>
   <p id="message" role="status"></p>
-  <label>Carte <select id="map"><option value="fps_shooter_game_arena_map_v3">Arène</option><option value="town_arena_tdm_shooting_map">Ville</option><option value="low_poly_industrial_zone">Zone industrielle</option><option value="desert_map">Désert</option></select></label>
+  <label>Carte <select id="map"><option value="fps_shooter_game_arena_map_v3">Arène</option><option value="town_arena_tdm_shooting_map">Ville</option><option value="low_poly_industrial_zone">Zone industrielle</option></select></label>
   <label>Joueurs max (partie privée) <select id="max"><option>2</option><option>4</option><option selected>8</option><option>12</option></select></label>
-  <label><input type="checkbox" id="couteau" checked> Couteau uniquement</label>
-  <button id="ouvrirBoutique">Boutique et battle pass</button>
+  <label><input type="checkbox" id="couteau"> Couteau uniquement</label>
+  <button id="ouvrirBoutique">Boutique, battle pass et cadeau</button>
   <button id="jouer">Partie publique</button>
   <button id="creer">Créer une partie privée</button>
   <div class="ligne">
@@ -67,9 +73,13 @@ button:hover,button:focus-visible{background:#fff;outline:3px solid #ff3d9a}
   <p>ZQSD bouger, Espace sauter, Maj glisser, R recharger, 1 à 5 armes<br>Cheats : achetés en boutique : F vitesse, V super saut, G wallhack, E aimbot</p>
 </section>
 <section class="ecran cache" id="boutique">
-  <h2>Boutique de cheats</h2><p id="solde"></p><p id="passe"></p>
+  <h2>Boutique de cheats</h2><p id="solde"></p><button id="cadeau">Cadeau du jour (+200)</button>
+  <h2>Battle pass</h2><div id="passe"></div>
+  <button id="reclamer">Récupérer mes récompenses</button>
+  <h2>Armes et cheats</h2>
+  <button id="coffre">Ouvrir un coffre d’arme (500)</button>
   <div id="articles" class="ligne" style="flex-wrap:wrap"></div>
-  <button id="pack">Ouvrir un pack (300)</button>
+  <button id="pack">Ouvrir un pack de cheats (300)</button>
   <p>Commun 55 %, Rare 30 %, Épique 12 %, Légendaire 3 %</p>
   <h2 id="resultatPack" role="status"></h2><button id="fermer">Retour</button>
 </section>
