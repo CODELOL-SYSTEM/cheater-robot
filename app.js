@@ -50,7 +50,7 @@ function bloc(w, h, d, couleur, x, y, z, parent = scene) {
   return m;
 }
 // ---------- Cartes GLB et collisions (grille de triangles) ----------
-const CARTES = { fps_shooter_game_arena_map_v3: 45, town_arena_tdm_shooting_map: 100, low_poly_industrial_zone: 70, desert_map: 70 };
+const CARTES = { fps_shooter_game_arena_map_v3: 45, town_arena_tdm_shooting_map: 100, low_poly_industrial_zone: 70 };
 let grille = new Map(), carte = null, demi = 20, niveauSol = 0, nomCarte = '';
 const BAS = new THREE.Vector3(0, -1, 0), C = 3, cle = (x, z) => Math.floor(x / C) + ',' + Math.floor(z / C);
 function toucheCarte(o, dir, loin) {
@@ -131,7 +131,7 @@ const joueur = { pos: new THREE.Vector3(), vy: 0, vie: 100, k: 0, sol: true, gli
 const ennemis = {};
 const touches = {};
 const cheats = { KeyF: { nom: 'F Vitesse' }, KeyV: { nom: 'V Super saut' }, KeyG: { nom: 'G Wallhack' }, KeyE: { nom: 'E Aimbot' } };
-let arme = 0, munitions = [], tirPret = 0, recharge = 0, clic = false;
+let arme = 4, munitions = [], tirPret = 0, recharge = 0, clic = false;
 const actif = c => cheats[c].fin > performance.now();
 
 // Profil : pseudo et photo (PP)
@@ -206,7 +206,7 @@ function reapparaitre() {
   munitions = ARMES.map(a => a.mun);
 }
 function changerArme(i) {
-  if (reglages.couteau) i = 4;
+  if (reglages.couteau || (i !== 4 && !prog.armes.includes(ARMES[i].id))) i = 4;
   arme = i; recharge = 0;
   montrerArme(i);
 }
@@ -227,7 +227,7 @@ function lancer(salle) {
 }
 function entrer() {
   $('salle').textContent = salleActuelle.startsWith('public') ? 'Partie publique' : `Partie privée, code : ${salleActuelle}`;
-  etat = 'jeu'; joueur.k = 0; reapparaitre(); changerArme(0);
+  etat = 'jeu'; joueur.k = 0; reapparaitre(); changerArme(4);
   for (const c in cheats) cheats[c].fin = cheats[c].pret = 0;
   jouerMusique('combat'); ecran('pause');
   if (!db) { for (let i = 0; i < 4; i++) creerEnnemi('bot' + i, pointLibre()); return; }
@@ -430,9 +430,9 @@ function bots(dt, t) {
 }
 
 // ---------- Réglages, boutique, battle pass ----------
-const reglages = { map: Object.keys(CARTES)[0], max: 8, couteau: true };
+const reglages = { map: Object.keys(CARTES)[0], max: 8, couteau: false };
 const lire = () => Object.assign(reglages, { map: $('map').value, max: +$('max').value, couteau: $('couteau').checked });
-const prog = { xp: 0, pieces: 300, cheats: [] };
+const prog = { xp: 0, pieces: 300, cheats: [], armes: [], reclame: 1, jour: '' };
 const BOUTIQUE = { KeyF: ['Vitesse', 'Commun', 200], KeyV: ['Super saut', 'Rare', 400], KeyG: ['Wallhack', 'Épique', 800], KeyE: ['Aimbot', 'Légendaire', 1500] };
 const sauverProg = () => uid && fs.doc('progression/' + uid).set(prog).catch(e => message(`Progression non enregistrée : ${e.code}`));
 if (fs) firebase.auth().onAuthStateChanged(async u => {
@@ -442,16 +442,49 @@ if (fs) firebase.auth().onAuthStateChanged(async u => {
 });
 const niveau = () => 1 + Math.floor(prog.xp / 300);
 function gagnerXP() {
-  const avant = niveau();
   prog.xp += 100; prog.pieces += 50;
-  if (niveau() > avant) prog.pieces += niveau() % 3 ? 100 : 500;
   sauverProg();
 }
+const aujourdhui = () => new Date().toLocaleDateString('fr-CA');
+const recompense = n => n === 50 ? 'AK' : n % 5 === 0 ? 'Coffre' : '100 pièces';
+function donnerArme() {
+  const reste = ['pistolet', 'fusil', 'pompe'].filter(a => !prog.armes.includes(a));
+  if (!reste.length) { prog.pieces += 250; return 'doublon, +250 pièces'; }
+  const a = reste[Math.floor(Math.random() * reste.length)];
+  prog.armes.push(a);
+  return ARMES.find(x => x.id === a).nom + ' débloqué';
+}
+$('coffre').onclick = () => {
+  if (prog.pieces < 500) return boutique('Il faut 500 pièces.');
+  prog.pieces -= 500;
+  const gain = donnerArme(); sauverProg(); boutique(`Coffre : ${gain}`);
+};
+$('cadeau').onclick = () => {
+  if (prog.jour === aujourdhui()) return;
+  prog.jour = aujourdhui(); prog.pieces += 200; sauverProg(); boutique('Cadeau du jour : +200 pièces');
+};
+$('reclamer').onclick = () => {
+  const gains = [];
+  while (prog.reclame < Math.min(niveau(), 50)) {
+    const n = ++prog.reclame;
+    if (n === 50) { prog.armes.push('ak'); gains.push('AK débloquée'); }
+    else if (n % 5 === 0) gains.push(donnerArme());
+    else prog.pieces += 100;
+  }
+  sauverProg(); boutique(['Récompenses récupérées', ...gains].join(', '));
+};
 function debloquer(k) { prog.cheats.push(k); sauverProg(); }
 function boutique(info = '') {
   ecran('boutique');
   $('solde').textContent = `${prog.pieces} pièces · Niveau ${niveau()} · ${prog.xp % 300}/300 XP`;
-  $('passe').textContent = 'Battle pass : ' + [1, 2, 3, 4, 5].map(i => niveau() + i).map(n => `niv. ${n} → ${n % 3 ? 100 : 500} pièces`).join(' | ');
+  $('passe').replaceChildren(...Array.from({ length: 49 }, (_, i) => {
+    const n = i + 2, d = document.createElement('div');
+    d.textContent = `Niv. ${n}\n${recompense(n)}${n <= prog.reclame ? '\n✓' : ''}`;
+    d.className = n <= prog.reclame ? 'pris' : n <= niveau() ? 'dispo' : '';
+    return d;
+  }));
+  $('reclamer').disabled = Math.min(niveau(), 50) <= prog.reclame;
+  $('cadeau').disabled = prog.jour === aujourdhui();
   $('resultatPack').textContent = info;
   $('articles').replaceChildren(...Object.entries(BOUTIQUE).map(([k, [nom, rarete, prix]]) => {
     const b = document.createElement('button'), a = prog.cheats.includes(k);
@@ -551,7 +584,7 @@ function vignette(objet, i) {
 }
 function montrerArme(i) {
   vues.forEach((v, n) => v.groupe.visible = n === i);
-  [...$('cases').children].forEach((c, n) => c.classList.toggle('choisie', n === i));
+  [...$('cases').children].forEach((c, n) => { c.classList.toggle('choisie', n === i); c.classList.toggle('bloquee', n !== 4 && !prog.armes.includes(ARMES[n].id)); });
 }
 
 // ---------- Robot ----------
@@ -707,6 +740,8 @@ function boucle(maintenant) {
     for (const e of Object.values(ennemis))
       e.g.traverse(m => { if (!m.isMesh) return; [].concat(m.material).forEach(x => x.depthTest = !actif('KeyG')); m.renderOrder = actif('KeyG') ? 1 : 0; });
   }
+  modele.visible = etat === 'jeu';
+  if (bras) bras.s.visible = etat === 'jeu';
   rendu.render(scene, camera);
 }
 requestAnimationFrame(boucle);
