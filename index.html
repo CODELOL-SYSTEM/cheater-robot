@@ -27,7 +27,7 @@ button:hover,button:focus-visible{background:#fff;outline:3px solid #ff3d9a}
 #pp{width:72px;height:72px;border-radius:50%;border:3px solid #ffd23f}
 #pseudo{font:inherit;padding:10px;width:200px}
 #profil button{font-size:16px;padding:10px 16px}
-#liste{right:20px;top:56px}
+#liste{right:20px;top:64px}
 #liste p{margin-bottom:4px}
 #liste img{width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:8px}
 .ecran{justify-content:safe center;overflow-y:auto}
@@ -44,13 +44,36 @@ button:hover,button:focus-visible{background:#fff;outline:3px solid #ff3d9a}
 #passe .pris{opacity:.5}
 #cases img.bloquee{opacity:.25}
 button:disabled{opacity:.45;cursor:default}
+#pieces{position:fixed;right:16px;top:12px;z-index:5;padding:8px 18px;border-radius:30px;background:#1b1d4ae6;border:2px solid #ffd23f;color:#ffd23f;font-weight:700;pointer-events:none}
+.ecran{background:repeating-linear-gradient(115deg,#ffffff0a 0 40px,transparent 40px 80px),linear-gradient(100deg,#1b1d4af5 45%,#3a1d6acc);background-size:184px 100%,100% 100%;animation:fond 6s linear infinite}
+.ecran>*{animation:entree .45s ease-out both}
+.ecran>:nth-child(n+3){animation-delay:.08s}
+.ecran>:nth-child(n+5){animation-delay:.16s}
+.ecran>:nth-child(n+7){animation-delay:.24s}
+.ecran>:nth-child(n+9){animation-delay:.32s}
+button,#profil button{position:relative;overflow:hidden;border-radius:14px;background:linear-gradient(135deg,#ffd23f,#ff8a3d 55%,#ff3d9a);box-shadow:0 5px 0 #7a1c56,0 10px 24px #0006;transition:transform .15s,box-shadow .15s}
+button::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:35%;background:#fff6;transform:skewX(-20deg);animation:brille 3s infinite}
+button:hover:not(:disabled){background:linear-gradient(135deg,#fff,#ffd23f);transform:translateY(-3px) scale(1.04)}
+button:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #7a1c56}
+select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px solid #6f78c9;background:#262966;color:#fff}
+.bandeau{width:100%;overflow:hidden;white-space:nowrap;color:#ffd23f}
+.bandeau span{display:inline-block;padding-left:100%;animation:defile 18s linear infinite}
+#passe{scroll-snap-type:x mandatory;min-height:110px}
+#passe div{scroll-snap-align:start;border-radius:12px;background:#262966}
+@keyframes fond{to{background-position:184px 0,0 0}}
+@keyframes entree{from{opacity:0;transform:translateX(-60px)}}
+@keyframes brille{60%,100%{left:140%}}
+@keyframes defile{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){*,*::after{animation:none!important}}
 </style>
 </head>
 <body>
+<div id="pieces"></div>
 <div id="hud" class="cache">
   <div id="score"></div><div id="vise">+</div><div id="vie"></div><div id="arme"></div><div id="pouvoirs"></div><div id="liste"></div><div id="cases"></div>
 </div>
 <section class="ecran" id="menu">
+  <div class="bandeau" aria-hidden="true"><span>AIMBOT • WALLHACK • SUPER SAUT • VITESSE • AK AU NIVEAU 50 • CADEAU DU JOUR • AIMBOT • WALLHACK • SUPER SAUT • VITESSE •</span></div>
   <h1>CHEAT<br>FFA</h1>
   <p>Chacun pour soi. Le premier à 15 éliminations gagne.</p>
   <div id="profil">
