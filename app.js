@@ -265,14 +265,14 @@ function entrer() {
       const j = tous[id], e = ennemis[id] || creerEnnemi(id, j);
       const gagne = e.k < BUT && j.k >= BUT;
       if (j.m && !e.m) effetMort(e.g.position.clone(), e.s);
-      e.m = j.m; e.g.visible = !j.m; e.k = j.k; e.b = j.b; e.g.scale.y = j.a ? .75 : 1; e.g.position.set(j.x, j.y, j.z); e.g.rotation.y = j.r;
+      e.w = j.w; e.m = j.m; e.g.visible = !j.m; e.k = j.k; e.b = j.b; e.g.scale.y = j.a ? .75 : 1; e.g.position.set(j.x, j.y, j.z); e.g.rotation.y = j.r;
       if (gagne) return terminer(false);
     }
   });
 }
 function envoyer() {
   const p = joueur.pos;
-  base.child('joueurs/' + moi).set({ uid, s: tenue, b: !!joueur.mort || joueur.bouclier > performance.now(), m: !!joueur.mort, a: !!touches[K.accroupir], x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
+  base.child('joueurs/' + moi).set({ uid, w: arme, s: tenue, b: !!joueur.mort || joueur.bouclier > performance.now(), m: !!joueur.mort, a: !!touches[K.accroupir], x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
 }
 function nettoyer() {
   joueur.mort = 0; bandeauMort.style.display = 'none';
@@ -707,6 +707,9 @@ charger('characters/biped_robot', gltf => {
   [bras.L, bras.R].forEach(m => {
     [m.haut, m.avant, m.main, ...m.doigts].forEach(o => o.userData.q = o.quaternion.clone());
   });
+  s.userData.bras = true;
+  brasRobot = bras;
+  brasDe(tenue);
 });
 
 const pos = o => o.getWorldPosition(new THREE.Vector3());
@@ -728,7 +731,7 @@ function poserBras(m, cible, cote, serrage, gachette) {
   viser(m.haut, m.avant, s.clone().addScaledVector(dir, Math.cos(a) * l1).addScaledVector(coude, Math.sin(a) * l1));
   viser(m.avant, m.main, cible);
   const avant = new THREE.Vector3(-cote * .6, .1, -1).applyQuaternion(camera.quaternion);
-  viser(m.main, m.index, pos(m.main).add(avant));
+  if (m.index) viser(m.main, m.index, pos(m.main).add(avant));
   // Doigts : pliage autour de l'axe Z du squelette Biped
   m.doigts.forEach((o, n) => o.rotateZ(n >= 6 ? serrage * .4 : n < 3 && gachette !== null ? gachette : serrage));
   m.haut.updateMatrixWorld(true);
@@ -751,6 +754,7 @@ function animer(dt, t) {
     }
     e.avant.copy(e.g.position);
   }
+  Object.values(ennemis).forEach(armer);
   const v = vues[arme];
   if (!v) return;
   const a = ARMES[arme];
@@ -987,6 +991,7 @@ function spectateur(t) {
 const vitrine = new THREE.Group();
 vitrine.position.set(.9, -1.1, -2.4); camera.add(vitrine);
 function habiller() {
+  brasDe(tenue);
   try { localStorage.setItem('cheatffa-look2', JSON.stringify({ tenue, viseur })); } catch {}
   $('vise').textContent = VISEURS[viseur][0]; $('vise').style.color = VISEURS[viseur][1];
   const voulu = tenue;
@@ -1097,6 +1102,94 @@ cadeaux.append(
 $('outils').prepend(cadeaux);
 $('outils').append(listeBannis);
 $('fermerAdmin').onclick = () => { if (adm) adm.auth().signOut(); $('outils').className = 'cache'; ecran('menu'); };
+
+// ---------- Bras de ta tenue et armes des adversaires ----------
+function membresBras(racine) {
+  const os = [];
+  racine.traverse(n => { if (n.isBone && !/_\d+_\d+$/.test(n.name)) os.push(n); });
+  const sous = (parent, motif) => { let r; parent.traverse(n => { if (!r && n !== parent && n.isBone && motif.test(n.name)) r = n; }); return r; };
+  return os.filter(n => /upper_?arm|(Left|Right)Arm/i.test(n.name)).map(haut => {
+    const coude = sous(haut, /fore_?arm/i), main = coude && sous(coude, /hand/i);
+    return main && { haut, avant: coude, main, index: main.children.find(c => c.isBone), doigts: [] };
+  }).filter(Boolean);
+}
+// Tenue sans squelette : deux bras simples à la bonne couleur
+function brasSimples() {
+  const s = new THREE.Group(), res = { s };
+  for (const [c, x] of [['L', -.2], ['R', .2]]) {
+    const haut = new THREE.Group(), coude = new THREE.Group(), main = new THREE.Group();
+    haut.position.set(x, -.27, -.04); coude.position.y = -.3; main.position.y = -.28;
+    const tube = (parent, long, couleur) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, long, 10), new THREE.MeshLambertMaterial({ color: couleur }));
+      m.position.y = -long / 2; parent.add(m);
+    };
+    tube(haut, .3, 0x2f3444); tube(coude, .28, 0x2f3444); tube(main, .09, 0x9a6a4a);
+    haut.add(coude); coude.add(main); s.add(haut);
+    res[c] = { haut, avant: coude, main, doigts: [] };
+  }
+  return res;
+}
+var brasRobot = null, voulus = '';
+function mettreBras(nouveau) {
+  camera.children.filter(o => o.userData.bras).forEach(o => camera.remove(o));
+  nouveau.s.userData.bras = true;
+  camera.add(nouveau.s);
+  for (const m of [nouveau.L, nouveau.R]) [m.haut, m.avant, m.main].forEach(o => o.userData.q ||= o.quaternion.clone());
+  bras = nouveau;
+}
+async function brasDe(id) {
+  voulus = id;
+  if (id === 'robot') { if (brasRobot) mettreBras(brasRobot); return; }
+  const s = await chargerTenue(id).catch(() => null);
+  if (!s || voulus !== id) return;
+  camera.add(s); camera.updateMatrixWorld(true);
+  const membres = membresBras(s);
+  if (membres.length < 2) { camera.remove(s); mettreBras(brasSimples()); return; }
+  const gardes = new Set();
+  membres.forEach(m => m.haut.traverse(o => gardes.add(o)));
+  s.traverse(m => {
+    if (!m.isSkinnedMesh) return;
+    m.geometry = m.geometry.clone();
+    const geo = m.geometry, idx = geo.index, j = geo.attributes.skinIndex, w = geo.attributes.skinWeight, tri = [];
+    const estBras = v => {
+      const poids = [w.getX(v), w.getY(v), w.getZ(v), w.getW(v)];
+      return gardes.has(m.skeleton.bones[[j.getX(v), j.getY(v), j.getZ(v), j.getW(v)][poids.indexOf(Math.max(...poids))]]);
+    };
+    const total = idx ? idx.count : geo.attributes.position.count;
+    for (let t = 0; t < total; t += 3) {
+      const t3 = [0, 1, 2].map(c => idx ? idx.getX(t + c) : t + c);
+      if (t3.every(estBras)) tri.push(...t3);
+    }
+    geo.setIndex(tri);
+  });
+  const local = o => camera.worldToLocal(pos(o));
+  membres.sort((a, b) => local(a.haut).x - local(b.haut).x);
+  const L = membres[0], R = membres[membres.length - 1];
+  s.position.add(new THREE.Vector3(.04, -.27, -.04).sub(local(L.haut).add(local(R.haut)).multiplyScalar(.5)));
+  mettreBras({ s, L, R });
+}
+// Les adversaires tiennent leur arme devant eux
+function armer(e) {
+  const i = reglages.couteau ? 4 : e.w ?? 4, v = vues[i];
+  if (!v) return;
+  if (e.armeVue !== i) {
+    if (e.objetArme) e.g.remove(e.objetArme);
+    e.objetArme = THREE.SkeletonUtils.clone(v.groupe);
+    e.objetArme.visible = true;
+    e.objetArme.position.set(.12, 1.2, -.42);
+    e.g.add(e.objetArme);
+    e.armeVue = i;
+  }
+  const corps = e.corps || e.g;
+  if (e.membresDe !== corps || !e.membres.length) { e.membresDe = corps; e.membres = membresBras(corps); }
+  if (!e.membres.length) return;
+  e.g.updateMatrixWorld(true);
+  for (const m of e.membres) {
+    const cote = e.g.worldToLocal(pos(m.haut)).x > 0 ? 1 : -1;
+    viser(m.haut, m.avant, e.g.localToWorld(new THREE.Vector3(cote * .3, 1.1, -.1)));
+    viser(m.avant, m.main, e.g.localToWorld(new THREE.Vector3(cote > 0 ? .13 : .06, 1.15, cote > 0 ? -.34 : -.55)));
+  }
+}
 
 let avant = performance.now();
 function boucle(maintenant) {
