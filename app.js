@@ -6,6 +6,7 @@ const MUSIQUES = {};
 ['lobby','matchmaking','combat','victoire','defaite'].forEach(n => MUSIQUES[n] = `assets/musics/musique-${n}.mp3`);
 const lecteur = new Audio();
 lecteur.loop = true;
+lecteur.volume = .15;
 function jouerMusique(nom) {
   if (lecteur.getAttribute('src') !== MUSIQUES[nom]) lecteur.src = MUSIQUES[nom];
   lecteur.play().catch(() => {});
@@ -183,6 +184,7 @@ function majListe() {
   }));
 }
 setInterval(majListe, 500);
+setInterval(() => $('pieces').textContent = `🪙 ${prog.pieces} pièces`, 300);
 
 function creerEnnemi(id, infos) {
   const g = new THREE.Group();
@@ -308,7 +310,7 @@ function tirer(t) {
   tirPret = t + a.cad; recharge = 0;
   if (a.mun) { munitions[arme]--; son(`arme-${a.id}-tir`); } else son('arme-couteau-attaque');
   if (a.id === 'pompe') setTimeout(() => son('arme-pompe-pompage'), 350);
-  modele.position.z = -.44;
+  if (a.mun) modele.position.z = -.44;
   frappe = t;
   const degats = {};
   if (actif('KeyE')) viserAuto();
@@ -409,7 +411,11 @@ function bouger(dt) {
   const h = sol(p.x, p.y + .7, p.z);
   joueur.sol = !!h && joueur.vy <= 0 && p.y <= h.point.y + .05;
   if (joueur.sol) { p.y = h.point.y; joueur.vy = 0; }
-  if (p.y < niveauSol - 15) reapparaitre();
+  if (p.y < niveauSol - 8) {
+    joueur.k = Math.max(0, joueur.k - 1);
+    son('mort');
+    reapparaitre();
+  }
   camera.position.set(p.x, p.y + (joueur.glisse ? 1 : 1.65), p.z);
 }
 function bots(dt, t) {
@@ -602,6 +608,7 @@ function preparer(scene3d) {
   return { os, pied: pied * k };
 }
 charger('characters/biped_robot', gltf => {
+  gltf.animations.forEach(a => a.tracks = a.tracks.filter(p => !(p.name.endsWith('.position') && /rootJoint|Bip001_0|Pelvis/.test(p.name))));
   robot = gltf;
   Object.values(ennemis).forEach(equiper);
 });
@@ -696,6 +703,7 @@ function animer(dt, t) {
   const coup = a.mun ? 0 : Math.sin(Math.min(1, (t - frappe) / .3) * Math.PI);
   modele.rotation.set(penche * .25 - coup * .5, coup * .7, penche * .55);
   modele.position.x = .16 - coup * .12;
+  if (!a.mun) modele.position.z = -.5 - coup * .18;
   modele.updateWorldMatrix(true, true);
   v.pieces.forEach(o => bougerPiece(o, sorti * .22, 0));
   if (v.culasse) bougerPiece(v.culasse, 0, Math.max(0, 1 - (t - frappe) / .1) * .035);
@@ -727,7 +735,7 @@ function boucle(maintenant) {
     if (db && etat === 'jeu' && t - dernierEnvoi > .08) { dernierEnvoi = t; envoyer(); }
   }
   if (etat === 'jeu') {
-    modele.position.z += (-.5 - modele.position.z) * .2;
+    if (ARMES[arme].mun) modele.position.z += (-.5 - modele.position.z) * .2;
     animer(dt, t);
     const rival = Math.max(0, ...Object.values(ennemis).map(e => e.k));
     $('score').textContent = `Toi ${joueur.k} / ${BUT}   Meilleur rival ${rival}`;
