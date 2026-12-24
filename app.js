@@ -215,6 +215,7 @@ function creerEnnemi(id, infos) {
 function retirer(id) { scene.remove(ennemis[id].g); delete ennemis[id]; }
 
 function reapparaitre() {
+  joueur.mort = 0; joueur.dernier = null; bandeauMort.style.display = 'none';
   joueur.pos.copy(pointLibre(joueur.pos));
   joueur.bouclier = performance.now() + 3000;
   joueur.vie = 100; joueur.vy = 0; recharge = 0;
@@ -263,16 +264,18 @@ function entrer() {
       if (id === moi) continue;
       const j = tous[id], e = ennemis[id] || creerEnnemi(id, j);
       const gagne = e.k < BUT && j.k >= BUT;
-      e.k = j.k; e.b = j.b; e.g.scale.y = j.a ? .75 : 1; e.g.position.set(j.x, j.y, j.z); e.g.rotation.y = j.r;
+      if (j.m && !e.m) effetMort(e.g.position.clone(), e.s);
+      e.m = j.m; e.g.visible = !j.m; e.k = j.k; e.b = j.b; e.g.scale.y = j.a ? .75 : 1; e.g.position.set(j.x, j.y, j.z); e.g.rotation.y = j.r;
       if (gagne) return terminer(false);
     }
   });
 }
 function envoyer() {
   const p = joueur.pos;
-  base.child('joueurs/' + moi).set({ uid, s: tenue, b: joueur.bouclier > performance.now(), a: !!touches[K.accroupir], x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
+  base.child('joueurs/' + moi).set({ uid, s: tenue, b: !!joueur.mort || joueur.bouclier > performance.now(), m: !!joueur.mort, a: !!touches[K.accroupir], x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
 }
 function nettoyer() {
+  joueur.mort = 0; bandeauMort.style.display = 'none';
   for (const id in ennemis) retirer(id);
   if (db && moi) {
     const fiche = base.child('joueurs/' + moi), coups = base.child('coups/' + moi);
@@ -300,12 +303,13 @@ function marquer() {
   if (joueur.k >= BUT) terminer(true);
 }
 function subir(n, auteur) {
+  if (joueur.mort) return;
   if (performance.now() < joueur.bouclier) return;
   joueur.vie -= n; 
   if (joueur.vie > 0) return;
   if (db) base.child('coups/' + auteur).push({ kill: true });
   else if (++ennemis[auteur].k >= BUT) return terminer(false);
-  reapparaitre();
+  mourir(ennemis[auteur]?.profil.pseudo);
 }
 function toucher(id, n) {
   const e = ennemis[id];
@@ -314,13 +318,13 @@ function toucher(id, n) {
   setTimeout(() => $('vise').classList.remove('touche'), 100);
   if (db) return base.child('coups/' + id).push({ de: moi, n });
   e.vie -= n;
-  if (e.vie <= 0) { e.vie = 100; e.g.position.copy(pointLibre(e.g.position)); e.cible = pointLibre(); e.bouclier = performance.now() + 3000; marquer(); }
+  if (e.vie <= 0) { e.vie = 100; effetMort(e.g.position.clone(), e.s); e.g.position.copy(pointLibre(e.g.position)); e.cible = pointLibre(); e.bouclier = performance.now() + 3000; marquer(); }
 }
 
 const rayon = new THREE.Raycaster();
 function tirer(t) {
   const a = ARMES[arme];
-  if (t < tirPret) return;
+  if (joueur.mort || t < tirPret) return;
   if (a.mun && munitions[arme] === 0) { tirPret = t + .4; return recharger(t); }
   tirPret = t + a.cad; recharge = 0;
   if (a.mun) { munitions[arme]--; son(`arme-${a.id}-tir`); } else son('arme-couteau-attaque');
@@ -449,11 +453,11 @@ function bouger(dt) {
   p.y += joueur.vy * dt;
   const h = sol(p.x, p.y + .7, p.z);
   joueur.sol = !!h && joueur.vy <= 0 && p.y <= h.point.y + .05;
-  if (joueur.sol) { p.y = h.point.y; joueur.vy = 0; }
+  if (joueur.sol) { p.y = h.point.y; joueur.vy = 0; joueur.dernier = p.clone(); }
   if (p.y < niveauSol - 8) {
     joueur.k = Math.max(0, joueur.k - 1);
     son('mort');
-    reapparaitre();
+    mourir();
   }
   camera.position.set(p.x, p.y + (joueur.glisse ? 1 : touches[K.accroupir] ? 1.1 : 1.65), p.z);
 }
@@ -656,7 +660,7 @@ function equiper(e) {
   if (e.s && TENUES[e.s]) {
     e.habille = true;
     e.g.children.forEach(m => { if (m !== e.bulle && m.material) m.material.visible = false; });
-    chargerTenue(e.s).then(o => e.g.add(o)).catch(() => {});
+    chargerTenue(e.s).then(o => { e.corps = o; e.g.add(o); }).catch(() => {});
     return;
   }
   if (!robot) return;
@@ -737,8 +741,14 @@ function bougerPiece(o, bas, arriere) {
 }
 const lisse = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 function animer(dt, t) {
-  for (const e of Object.values(ennemis)) if (e.mixer) {
-    if (e.avant.distanceToSquared(e.g.position) > 1e-5) e.mixer.update(dt);
+  for (const e of Object.values(ennemis)) {
+    e.avant ||= e.g.position.clone();
+    if (e.avant.distanceToSquared(e.g.position) > 1e-5) {
+      const u = e.corps?.userData;
+      if (u?.mixer) u.mixer.update(dt);
+      else if (u) marcher(u, u.temps += dt);
+      if (e.mixer) e.mixer.update(dt);
+    }
     e.avant.copy(e.g.position);
   }
   const v = vues[arme];
@@ -842,19 +852,80 @@ function boucliers(t) {
 
 // ---------- Tenues et viseurs ----------
 const TENUES = {
+  robot: ['biped_robot', 'Robot'],
   franklin: ['franklin_male_character__low_poly', 'Urbain'], tactique: ['military_tactical_suit_lowpolygameready', 'Tactique'],
   civil: ['citizen_suit_mw2', 'Civil'], humain: ['rigged_t-pose_human_male_w_50_face_blendshapes', 'Classique'],
   araignee: ['miles_morales_-_blender_cycles_with_rig', 'Miles'], cqc: ['cod_mwii_-_shadow_company_cqc_specialist_gmod', 'CQC'],
   zombie: ['zombie', 'Zombie']
 };
 const VISEURS = { plus: ['+', '#fff'], point: ['•', '#3dffb0'], cercle: ['◎', '#ffd23f'], croix: ['✕', '#ff3d9a'], carre: ['⊡', '#3dd6ff'] };
-let tenue = 'franklin', viseur = 'plus';
-try { const d = JSON.parse(localStorage.getItem('cheatffa-look') || '{}'); tenue = d.tenue || tenue; viseur = d.viseur || viseur; } catch {}
+let tenue = 'robot', viseur = 'plus';
+try { const d = JSON.parse(localStorage.getItem('cheatffa-look2') || '{}'); tenue = d.tenue || tenue; viseur = d.viseur || viseur; } catch {}
 const cache3d = {};
+// Modèle sans squelette (Franklin) : on plie les bras en déplaçant les points
+function baisserBras(scene3d) {
+  scene3d.updateMatrixWorld(true);
+  const boite = new THREE.Box3().setFromObject(scene3d), t = boite.getSize(new THREE.Vector3()), c = boite.getCenter(new THREE.Vector3());
+  const ax = t.x > t.z ? 'x' : 'z', H = t.y, sortie = new THREE.Group();
+  scene3d.traverse(m => {
+    if (!m.isMesh) return;
+    const geo = m.geometry.clone().applyMatrix4(m.matrixWorld), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(p, i), dx = v[ax] - c[ax], cote = Math.sign(dx);
+      if (v.y < boite.min.y + .62 * H) continue;
+      const angle = 1.35 * THREE.MathUtils.smoothstep(Math.abs(dx), .09 * H, .15 * H);
+      if (!angle) continue;
+      const px = cote * .11 * H, py = boite.min.y + .8 * H, x = dx - px, y = v.y - py;
+      v[ax] = c[ax] + px + x * Math.cos(angle) + cote * y * Math.sin(angle);
+      v.y = py - cote * x * Math.sin(angle) + y * Math.cos(angle);
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    geo.computeVertexNormals();
+    sortie.add(new THREE.Mesh(geo, m.material));
+  });
+  return sortie;
+}
+// Modèle avec squelette : bras le long du corps, repères pour la marche
+function poser(o) {
+  const os = [];
+  o.traverse(n => { if (n.isBone && !/_\d+_\d+$/.test(n.name)) os.push(n); });
+  const centre = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x, membres = [];
+  for (const haut of os.filter(n => /upper_?arm|(Left|Right)Arm/i.test(n.name))) {
+    const coude = os.find(n => /fore_?arm/i.test(n.name) && n.parent && (n.parent === haut || n.parent.parent === haut));
+    if (!coude) continue;
+    const p = pos(haut), cote = Math.sign(p.x - centre) || 1;
+    viser(haut, coude, p.clone().add(new THREE.Vector3(cote * .18, -1, 0)));
+    membres.push({ os: haut, sens: -cote * .5 });
+  }
+  for (const n of os.filter(n => /thigh|UpLeg/i.test(n.name)))
+    if (!membres.some(m => m.os.name.slice(0, -4) === n.name.slice(0, -4))) membres.push({ os: n, sens: Math.sign(pos(n).x - centre) || 1 });
+  membres.forEach(m => m.repos = m.os.quaternion.clone());
+  return membres;
+}
+function marcher(u, temps) {
+  for (const m of u.membres) {
+    const parent = m.os.parent.getWorldQuaternion(new THREE.Quaternion());
+    const axe = new THREE.Vector3(1, 0, 0).applyQuaternion(parent.invert());
+    m.os.quaternion.copy(m.repos).premultiply(new THREE.Quaternion().setFromAxisAngle(axe, Math.sin(temps * 9) * .55 * m.sens));
+  }
+}
 async function chargerTenue(id) {
-  cache3d[id] ||= new THREE.GLTFLoader().loadAsync(`assets/models/characters/${TENUES[id][0]}.glb`);
-  const o = THREE.SkeletonUtils.clone((await cache3d[id]).scene);
+  cache3d[id] ||= new THREE.GLTFLoader().loadAsync(`assets/models/characters/${TENUES[id][0]}.glb`).then(g => {
+    const sol = []; let squelette = false;
+    g.scene.traverse(n => { if (n.name.startsWith('Ground')) sol.push(n); if (n.isBone) squelette = true; });
+    sol.forEach(n => n.removeFromParent());
+    g.animations.forEach(a => a.tracks = a.tracks.filter(p => !(p.name.endsWith('.position') && /rootJoint|Bip001_0|Pelvis|Hips/.test(p.name))));
+    if (!squelette) g.scene = baisserBras(g.scene);
+    return g;
+  });
+  const gltf = await cache3d[id], o = THREE.SkeletonUtils.clone(gltf.scene), u = { membres: [], mixer: null, temps: 0 };
+  if (gltf.animations.length) {
+    u.mixer = new THREE.AnimationMixer(o);
+    u.mixer.clipAction(gltf.animations[0]).play();
+    u.mixer.update(.01);
+  }
   o.updateMatrixWorld(true);
+  if (!u.mixer) { u.membres = poser(o); o.updateMatrixWorld(true); }
   const boite = new THREE.Box3(), p = new THREE.Vector3();
   o.traverse(n => { if (n.isBone) boite.expandByPoint(n.getWorldPosition(p)); if (n.isMesh) n.frustumCulled = false; });
   if (boite.isEmpty()) boite.setFromObject(o);
@@ -862,20 +933,69 @@ async function chargerTenue(id) {
   o.scale.multiplyScalar(k);
   o.position.set(-c.x * k, -boite.min.y * k, -c.z * k);
   const g = new THREE.Group(); g.add(o); g.rotation.y = Math.PI; adoucir(g);
+  g.userData = u;
   return g;
 }
+
+// ---------- Élimination façon battle royale ----------
+const morts = [];
+const bandeauMort = document.createElement('div');
+bandeauMort.style.cssText = 'position:fixed;left:0;right:0;bottom:18%;display:none;text-align:center;font-size:44px;font-weight:700;pointer-events:none;background:linear-gradient(90deg,transparent,#d4001acc,transparent);padding:12px';
+document.body.append(bandeauMort);
+function effetMort(point, id) {
+  const g = new THREE.Group(), bleu = new THREE.MeshBasicMaterial({ color: 0x55d6ff, transparent: true, opacity: .35, depthWrite: false, blending: THREE.AdditiveBlending });
+  g.position.copy(point);
+  const rayonBleu = new THREE.Mesh(new THREE.CylinderGeometry(.6, .9, 8, 20, 1, true), bleu);
+  rayonBleu.position.y = 4;
+  const cubes = Array.from({ length: 45 }, () => {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), bleu);
+    c.position.set(hasard(.9), Math.random() * 1.8, hasard(.9));
+    c.userData.v = 1 + Math.random() * 3;
+    g.add(c); return c;
+  });
+  g.add(rayonBleu); scene.add(g);
+  const m = { g, cubes, rayonBleu, age: 0, corps: null };
+  morts.push(m);
+  chargerTenue(TENUES[id] ? id : 'robot').then(c => { m.corps = c; g.add(c); }).catch(() => {});
+}
+function animerMorts(dt) {
+  for (let i = morts.length - 1; i >= 0; i--) {
+    const m = morts[i];
+    m.age += dt;
+    const p = THREE.MathUtils.smoothstep(m.age, .5, 2.2);
+    m.cubes.forEach(c => { c.position.y += c.userData.v * dt * p * 2; c.rotation.x += dt * 5; });
+    m.rayonBleu.scale.x = m.rayonBleu.scale.z = Math.min(1, m.age * 4) * (1 - p * .8);
+    if (m.corps) { m.corps.position.y = p * p * 3; m.corps.scale.set(1 - p, 1 + p * .6, 1 - p); m.corps.rotation.y += dt * p * 12; }
+    if (m.age > 2.4) { scene.remove(m.g); morts.splice(i, 1); }
+  }
+}
+function mourir(par) {
+  joueur.mort = performance.now() + 2600; clic = zoom = false;
+  joueur.lieu = (joueur.dernier || joueur.pos).clone();
+  effetMort(joueur.lieu, tenue);
+  bandeauMort.textContent = par ? `ÉLIMINÉ par ${par}` : 'ÉLIMINÉ';
+  bandeauMort.style.display = 'block';
+}
+function spectateur(t) {
+  const c = joueur.lieu;
+  camera.position.set(c.x + Math.sin(t) * 3.5, c.y + 2.4, c.z + Math.cos(t) * 3.5);
+  camera.lookAt(c.x, c.y + 1.2, c.z);
+  camera.rotation.z = 0;
+  if (performance.now() >= joueur.mort) { reapparaitre(); camera.rotation.x = 0; }
+}
+
 const vitrine = new THREE.Group();
 vitrine.position.set(.9, -1.1, -2.4); camera.add(vitrine);
 function habiller() {
-  try { localStorage.setItem('cheatffa-look', JSON.stringify({ tenue, viseur })); } catch {}
+  try { localStorage.setItem('cheatffa-look2', JSON.stringify({ tenue, viseur })); } catch {}
   $('vise').textContent = VISEURS[viseur][0]; $('vise').style.color = VISEURS[viseur][1];
   const voulu = tenue;
   chargerTenue(voulu).then(g => { if (voulu === tenue) { vitrine.clear(); g.rotation.y = 0; vitrine.add(g); } })
     .catch(() => message(`Tenue introuvable : ${TENUES[voulu][0]}.glb`));
 }
-if (!TENUES[tenue]) tenue = 'franklin';
+if (!TENUES[tenue]) tenue = 'robot';
 habiller();
-const possede = (liste, base) => [base, ...(prog[liste] || [])];
+const possede = (liste, base) => [base, ...(liste === 'skins' ? ['robot'] : []), ...(prog[liste] || [])];
 const casierArmes = casier;
 casier = () => {
   casierArmes();
@@ -984,7 +1104,7 @@ function boucle(maintenant) {
   const dt = Math.min((maintenant - avant) / 1000, .05), t = maintenant / 1000;
   avant = maintenant;
   if (etat === 'jeu' && (db || document.pointerLockElement)) {
-    bouger(dt);
+    if (joueur.mort) spectateur(t); else bouger(dt);
     if (!db) bots(dt, t);
     if (clic && ARMES[arme].auto) tirer(t);
     if (recharge && t >= recharge) {
@@ -1010,8 +1130,9 @@ function boucle(maintenant) {
     for (const e of Object.values(ennemis))
       e.g.traverse(m => { if (!m.isMesh) return; [].concat(m.material).forEach(x => x.depthTest = !actif('KeyG')); m.renderOrder = actif('KeyG') ? 1 : 0; });
   }
-  modele.visible = etat === 'jeu';
-  if (bras) bras.s.visible = etat === 'jeu';
+  animerMorts(dt);
+  modele.visible = etat === 'jeu' && !joueur.mort;
+  if (bras) bras.s.visible = etat === 'jeu' && !joueur.mort;
   boucliers(t);
   vitrine.visible = etat === 'lobby';
   if (carte) carte.visible = etat !== 'lobby';
