@@ -845,7 +845,7 @@ const TENUES = {
   franklin: ['franklin_male_character__low_poly', 'Urbain'], tactique: ['military_tactical_suit_lowpolygameready', 'Tactique'],
   civil: ['citizen_suit_mw2', 'Civil'], humain: ['rigged_t-pose_human_male_w_50_face_blendshapes', 'Classique'],
   araignee: ['miles_morales_-_blender_cycles_with_rig', 'Miles'], cqc: ['cod_mwii_-_shadow_company_cqc_specialist_gmod', 'CQC'],
-  zombie: ['zombie', 'Zombie'], ghost: ['ghost__simon_riley__fully_customizable_free', 'Ghost'], rad: ['antiradiation_suit_-_ozk', 'Antiradiation']
+  zombie: ['zombie', 'Zombie']
 };
 const VISEURS = { plus: ['+', '#fff'], point: ['•', '#3dffb0'], cercle: ['◎', '#ffd23f'], croix: ['✕', '#ff3d9a'], carre: ['⊡', '#3dd6ff'] };
 let tenue = 'franklin', viseur = 'plus';
@@ -873,6 +873,7 @@ function habiller() {
   chargerTenue(voulu).then(g => { if (voulu === tenue) { vitrine.clear(); g.rotation.y = 0; vitrine.add(g); } })
     .catch(() => message(`Tenue introuvable : ${TENUES[voulu][0]}.glb`));
 }
+if (!TENUES[tenue]) tenue = 'franklin';
 habiller();
 const possede = (liste, base) => [base, ...(prog[liste] || [])];
 const casierArmes = casier;
@@ -932,7 +933,7 @@ $('connexion').onclick = async () => {
     await adm.auth().setPersistence('none');
     await adm.auth().signInWithEmailAndPassword(ADMIN, $('mdp').value);
     $('mdp').value = ''; $('outils').className = ''; listeAdmin();
-  } catch { $('infoAdmin').textContent = 'Mot de passe refusé.'; }
+  } catch (e) { $('infoAdmin').textContent = 'Connexion refusée : ' + (e.code || e.message); }
 };
 async function listeAdmin() {
   const base2 = adm.database(), texte = $('recherche').value.trim().toLowerCase();
@@ -943,10 +944,13 @@ async function listeAdmin() {
       if (!sur(libelle)) return;
       try { await action(); listeAdmin(); } catch (e) { $('infoAdmin').textContent = e.code || e.message; }
     });
-    $('joueursAdmin').replaceChildren(...Object.entries(noms.val() || {})
-      .filter(([, n]) => String(n).toLowerCase().includes(texte))
-      .map(([id, n]) => ligne(`${interdits[id] ? 'Débannir' : 'Bannir'} ${n} (${id.slice(0, 4)})`,
-        () => base2.ref('bans/' + id).set(interdits[id] ? null : true))));
+    const nomDe = id => `${(noms.val() || {})[id] || 'Inconnu'} (${id.slice(0, 4)})`;
+    $('joueursAdmin').replaceChildren(...Object.keys(noms.val() || {})
+      .filter(id => id !== uid && !interdits[id] && nomDe(id).toLowerCase().includes(texte))
+      .map(id => ligne(`Bannir ${nomDe(id)}`, () => base2.ref('bans/' + id).set(true))));
+    const bannis = Object.keys(interdits).filter(id => nomDe(id).toLowerCase().includes(texte));
+    listeBannis.replaceChildren(Object.assign(document.createElement('h2'), { textContent: bannis.length ? 'Bannis' : 'Aucun banni' }),
+      ...bannis.map(id => ligne(`Débannir ${nomDe(id)}`, () => base2.ref('bans/' + id).remove())));
     $('demandes').replaceChildren(...demandes.docs.flatMap(d => [
       ligne(`Accepter le pseudo « ${d.data().pseudo} » (${d.id.slice(0, 4)})`, async () => {
         await adm.firestore().doc('profils/' + d.id).set({ pseudo: d.data().pseudo }, { merge: true });
@@ -958,6 +962,20 @@ async function listeAdmin() {
   } catch (e) { $('infoAdmin').textContent = e.code || e.message; }
 }
 $('recherche').oninput = () => listeAdmin();
+// Cadeaux admin (pour ton propre compte) et liste des bannis
+const listeBannis = Object.assign(document.createElement('div'), { className: 'ligne' });
+const cadeaux = Object.assign(document.createElement('div'), { className: 'ligne' });
+cadeaux.append(
+  bouton('Me donner 10 000 pièces', () => { prog.pieces += 10000; sauverProg(); $('infoAdmin').textContent = `Tu as ${prog.pieces} pièces.`; }),
+  bouton('Tout débloquer', () => {
+    Object.assign(prog, {
+      cheats: Object.keys(BOUTIQUE), armes: ['pistolet', 'fusil', 'pompe', 'ak'],
+      skins: Object.keys(TENUES), viseurs: Object.keys(VISEURS), reclame: 50, xp: Math.max(prog.xp, 14700)
+    });
+    sauverProg(); montrerArme(arme); $('infoAdmin').textContent = 'Tout est débloqué.';
+  }));
+$('outils').prepend(cadeaux);
+$('outils').append(listeBannis);
 $('fermerAdmin').onclick = () => { if (adm) adm.auth().signOut(); $('outils').className = 'cache'; ecran('menu'); };
 
 let avant = performance.now();
