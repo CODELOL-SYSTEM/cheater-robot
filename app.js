@@ -8,6 +8,7 @@ const lecteur = new Audio();
 lecteur.loop = true;
 lecteur.volume = .15;
 function jouerMusique(nom) {
+  if (typeof banni !== 'undefined' && banni) nom = 'defaite';
   if (lecteur.getAttribute('src') !== MUSIQUES[nom]) lecteur.src = MUSIQUES[nom];
   lecteur.play().catch(() => {});
 }
@@ -140,8 +141,8 @@ const joueur = { pos: new THREE.Vector3(), vy: 0, vie: 100, k: 0, sol: true, gli
 const ennemis = {};
 const touches = {};
 const cheats = { KeyF: { nom: 'F Vitesse' }, KeyV: { nom: 'V Super saut' }, KeyG: { nom: 'G Wallhack' }, KeyE: { nom: 'E Aimbot' } };
-let arme = 4, munitions = [], tirPret = 0, recharge = 0, clic = false;
-const actif = c => cheats[c].fin > performance.now();
+let zoom = false, banni = false, arme = 4, munitions = [], tirPret = 0, recharge = 0, clic = false;
+const actif = c => !!cheats[c].on && prog.cheats.includes(c);
 
 // Profil : pseudo et photo (PP)
 const PP_DEFAUT = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#ff3d9a"/><circle cx="48" cy="36" r="18" fill="#fff"/><path d="M14 96a34 34 0 0 1 68 0" fill="#fff"/></svg>');
@@ -225,7 +226,8 @@ function changerArme(i) {
   montrerArme(i);
 }
 function ecran(nom) {
-  ['menu','attente','pause','fin','boutique','casier','touches'].forEach(e => $(e).classList.toggle('cache', e !== nom));
+  ['menu','attente','pause','fin','boutique','casier','touches','admin'].forEach(e => $(e).classList.toggle('cache', e !== nom));
+  $('nav').classList.toggle('cache', !['menu','boutique','casier','touches'].includes(nom));
   $('hud').classList.toggle('cache', etat !== 'jeu');
 }
 
@@ -242,7 +244,7 @@ function lancer(salle) {
 function entrer() {
   $('salle').textContent = salleActuelle.startsWith('public') ? 'Partie publique' : `Partie privée, code : ${salleActuelle}`;
   etat = 'jeu'; joueur.k = 0; reapparaitre(); changerArme(4);
-  for (const c in cheats) cheats[c].fin = cheats[c].pret = 0;
+  for (const c in cheats) cheats[c].on = false;
   jouerMusique('combat'); ecran('pause');
   if (!db) { for (let i = 0; i < 4; i++) creerEnnemi('bot' + i, pointLibre()); return; }
   moi = base.child('joueurs').push().key;
@@ -268,7 +270,7 @@ function entrer() {
 }
 function envoyer() {
   const p = joueur.pos;
-  base.child('joueurs/' + moi).set({ uid, b: joueur.bouclier > performance.now(), a: !!touches[K.accroupir], x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
+  base.child('joueurs/' + moi).set({ uid, s: tenue, b: joueur.bouclier > performance.now(), a: !!touches[K.accroupir], x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
 }
 function nettoyer() {
   for (const id in ennemis) retirer(id);
@@ -371,18 +373,20 @@ addEventListener('keydown', e => {
   if (e.code === K.recharger) recharger(t);
   if (e.code === K.glisser && joueur.sol) { joueur.glisse = .7; son('glissade'); }
   const c = cheats[e.code];
-  if (c && prog.cheats.includes(e.code) && performance.now() > (c.pret || 0)) { c.fin = performance.now() + 5000; c.pret = performance.now() + 20000; }
+  if (c && prog.cheats.includes(e.code)) c.on = !c.on;
 });
 addEventListener('keyup', e => touches[e.code] = false);
-addEventListener('mousedown', () => { if (document.pointerLockElement) { clic = true; tirer(performance.now() / 1000); } });
-addEventListener('mouseup', () => clic = false);
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousedown', e => { if (e.button === 2) zoom = !!document.pointerLockElement;
+  if (e.button === 0 && document.pointerLockElement) { clic = true; tirer(performance.now() / 1000); } });
+addEventListener('mouseup', e => { if (e.button === 2) zoom = false; if (e.button === 0) clic = false; });
 addEventListener('mousemove', e => {
   if (!document.pointerLockElement) return;
-  camera.rotation.y -= e.movementX * .0022;
-  camera.rotation.x = Math.max(-1.5, Math.min(1.5, camera.rotation.x - e.movementY * .0022));
+  camera.rotation.y -= e.movementX * (zoom ? .0012 : .0022);
+  camera.rotation.x = Math.max(-1.5, Math.min(1.5, camera.rotation.x - e.movementY * (zoom ? .0012 : .0022)));
 });
 document.addEventListener('pointerlockchange', () => {
-  clic = false;
+  clic = zoom = false;
   if (etat === 'jeu') ecran(document.pointerLockElement ? null : 'pause');
 });
 // Partie publique : on remplit le serveur 1 (16 joueurs) avant d'ouvrir le 2
@@ -648,7 +652,15 @@ charger('characters/biped_robot', gltf => {
   Object.values(ennemis).forEach(equiper);
 });
 function equiper(e) {
-  if (!robot || e.mixer) return;
+  if (e.habille) return;
+  if (e.s && TENUES[e.s]) {
+    e.habille = true;
+    e.g.children.forEach(m => { if (m !== e.bulle && m.material) m.material.visible = false; });
+    chargerTenue(e.s).then(o => e.g.add(o)).catch(() => {});
+    return;
+  }
+  if (!robot) return;
+  e.habille = true;
   const s = THREE.SkeletonUtils.clone(robot.scene), { pied } = preparer(s);
   s.position.y = .05 - pied;
   e.g.children.forEach(m => { if (m !== e.bulle && m.material) m.material.visible = false; }); // les boîtes restent pour les tirs
@@ -737,7 +749,8 @@ function animer(dt, t) {
   const sorti = lisse(.15, .35, p) * (1 - lisse(.55, .75, p));
   const coup = a.mun ? 0 : Math.sin(Math.min(1, (t - frappe) / .3) * Math.PI);
   modele.rotation.set(penche * .25 - coup * .5, coup * .7, penche * .55);
-  modele.position.x = .16 - coup * .12;
+  modele.position.x = (zoom && a.mun ? 0 : .16) - coup * .12;
+  modele.position.y = zoom && a.mun ? -.16 : -.2;
   if (!a.mun) modele.position.z = -.5 - coup * .18;
   modele.updateWorldMatrix(true, true);
   v.pieces.forEach(o => bougerPiece(o, sorti * .22, 0));
@@ -768,7 +781,7 @@ addEventListener('wheel', e => {
   changerArme(l[(l.indexOf(arme) + (e.deltaY > 0 ? 1 : l.length - 1)) % l.length]);
 });
 const bouton = (texte, clic, inactif) => Object.assign(document.createElement('button'), { textContent: texte, onclick: clic, disabled: !!inactif });
-function casier() {
+let casier = function () {
   ecran('casier');
   const pris = principale();
   $('principales').replaceChildren(...[1, 2, 3].map(i => {
@@ -827,6 +840,126 @@ function boucliers(t) {
   }
 }
 
+// ---------- Tenues et viseurs ----------
+const TENUES = {
+  franklin: ['franklin_male_character__low_poly', 'Urbain'], tactique: ['military_tactical_suit_lowpolygameready', 'Tactique'],
+  civil: ['citizen_suit_mw2', 'Civil'], humain: ['rigged_t-pose_human_male_w_50_face_blendshapes', 'Classique'],
+  araignee: ['miles_morales_-_blender_cycles_with_rig', 'Miles'], cqc: ['cod_mwii_-_shadow_company_cqc_specialist_gmod', 'CQC'],
+  zombie: ['zombie', 'Zombie'], ghost: ['ghost__simon_riley__fully_customizable_free', 'Ghost'], rad: ['antiradiation_suit_-_ozk', 'Antiradiation']
+};
+const VISEURS = { plus: ['+', '#fff'], point: ['•', '#3dffb0'], cercle: ['◎', '#ffd23f'], croix: ['✕', '#ff3d9a'], carre: ['⊡', '#3dd6ff'] };
+let tenue = 'franklin', viseur = 'plus';
+try { const d = JSON.parse(localStorage.getItem('cheatffa-look') || '{}'); tenue = d.tenue || tenue; viseur = d.viseur || viseur; } catch {}
+const cache3d = {};
+async function chargerTenue(id) {
+  cache3d[id] ||= new THREE.GLTFLoader().loadAsync(`assets/models/characters/${TENUES[id][0]}.glb`);
+  const o = THREE.SkeletonUtils.clone((await cache3d[id]).scene);
+  o.updateMatrixWorld(true);
+  const boite = new THREE.Box3(), p = new THREE.Vector3();
+  o.traverse(n => { if (n.isBone) boite.expandByPoint(n.getWorldPosition(p)); if (n.isMesh) n.frustumCulled = false; });
+  if (boite.isEmpty()) boite.setFromObject(o);
+  const k = 1.75 / (boite.max.y - boite.min.y), c = boite.getCenter(new THREE.Vector3());
+  o.scale.multiplyScalar(k);
+  o.position.set(-c.x * k, -boite.min.y * k, -c.z * k);
+  const g = new THREE.Group(); g.add(o); g.rotation.y = Math.PI; adoucir(g);
+  return g;
+}
+const vitrine = new THREE.Group();
+vitrine.position.set(.9, -1.1, -2.4); camera.add(vitrine);
+function habiller() {
+  try { localStorage.setItem('cheatffa-look', JSON.stringify({ tenue, viseur })); } catch {}
+  $('vise').textContent = VISEURS[viseur][0]; $('vise').style.color = VISEURS[viseur][1];
+  const voulu = tenue;
+  chargerTenue(voulu).then(g => { if (voulu === tenue) { vitrine.clear(); g.rotation.y = 0; vitrine.add(g); } })
+    .catch(() => message(`Tenue introuvable : ${TENUES[voulu][0]}.glb`));
+}
+habiller();
+const possede = (liste, base) => [base, ...(prog[liste] || [])];
+const casierArmes = casier;
+casier = () => {
+  casierArmes();
+  $('tenues').replaceChildren(...Object.entries(TENUES).map(([id, [, nom]]) =>
+    bouton(nom + (id === tenue ? ' ✓' : ''), () => { tenue = id; habiller(); casier(); }, !possede('skins', 'franklin').includes(id))));
+  $('viseurs').replaceChildren(...Object.entries(VISEURS).map(([id, [signe]]) =>
+    bouton(signe + (id === viseur ? ' ✓' : ''), () => { viseur = id; habiller(); casier(); }, !possede('viseurs', 'plus').includes(id))));
+};
+$('ouvrirCasier').onclick = casier;
+function tirage(prix, liste, base, choix, nom) {
+  if (prog.pieces < prix) return boutique(`Il faut ${prix} pièces.`);
+  const reste = Object.keys(choix).filter(id => !possede(liste, base).includes(id));
+  if (!reste.length) return boutique('Tu as déjà tout.');
+  const id = reste[Math.floor(Math.random() * reste.length)];
+  prog.pieces -= prix; (prog[liste] ||= []).push(id); sauverProg();
+  ouvrirBoite(nom(id), '#3dd6ff');
+}
+$('boiteTenue').onclick = () => tirage(1000, 'skins', 'franklin', TENUES, id => `Tenue : ${TENUES[id][1]}`);
+$('packViseur').onclick = () => tirage(300, 'viseurs', 'plus', VISEURS, id => `Viseur : ${VISEURS[id][0]}`);
+
+// ---------- Onglets ----------
+$('lancerMenu').onclick = () => $('lancement').classList.toggle('cache');
+$('ongletJouer').onclick = () => ecran('menu');
+$('ongletPass').onclick = () => { boutique(); $('passe').scrollIntoView(); };
+
+// ---------- Pseudo, bannissements, admin ----------
+const ADMIN = 'admin@cheatffa.app'; // le mot de passe reste dans Firebase, jamais dans ce fichier
+const sur = texte => confirm(`Êtes-vous sûr ? ${texte}`);
+$('pseudo').onchange = () => {
+  const p = $('pseudo').value.trim().slice(0, 16);
+  if (!uid || !p || p === profil.pseudo) return afficherProfil();
+  if (profil.pseudo === 'Joueur') {
+    if (sur(`« ${p} » sera verrouillé.`)) { profil.pseudo = p; sauver(); db.ref('annuaire/' + uid).set(p); }
+  } else if (sur(`Demander à changer pour « ${p} » ?`)) fs.doc('demandes/' + uid).set({ pseudo: p }).then(() => message('Demande envoyée.'));
+  afficherProfil();
+};
+if (fs) firebase.auth().onAuthStateChanged(async u => {
+  if (!u) return;
+  db.ref('bans/' + u.uid).on('value', s => {
+    if (!s.exists()) { if (banni) location.reload(); return; }
+    if (etat !== 'lobby') menu();
+    banni = true; document.exitPointerLock();
+    $('banni').className = ''; lecteur.volume = .8; jouerMusique('defaite');
+  });
+  const d = await fs.doc('profils/' + u.uid).get().catch(() => null);
+  db.ref('annuaire/' + u.uid).set(d?.data()?.pseudo || 'Joueur');
+});
+addEventListener('pointerdown', () => { if (banni) lecteur.play().catch(() => {}); });
+let adm = null;
+$('pieces').onclick = () => { if (etat === 'lobby') ecran('admin'); };
+$('connexion').onclick = async () => {
+  if (!db) return;
+  adm ||= firebase.initializeApp(FIREBASE_CONFIG, 'admin');
+  try {
+    await adm.auth().setPersistence('none');
+    await adm.auth().signInWithEmailAndPassword(ADMIN, $('mdp').value);
+    $('mdp').value = ''; $('outils').className = ''; listeAdmin();
+  } catch { $('infoAdmin').textContent = 'Mot de passe refusé.'; }
+};
+async function listeAdmin() {
+  const base2 = adm.database(), texte = $('recherche').value.trim().toLowerCase();
+  try {
+    const [noms, bans, demandes] = await Promise.all([base2.ref('annuaire').once('value'), base2.ref('bans').once('value'), adm.firestore().collection('demandes').get()]);
+    const interdits = bans.val() || {};
+    const ligne = (libelle, action) => bouton(libelle, async () => {
+      if (!sur(libelle)) return;
+      try { await action(); listeAdmin(); } catch (e) { $('infoAdmin').textContent = e.code || e.message; }
+    });
+    $('joueursAdmin').replaceChildren(...Object.entries(noms.val() || {})
+      .filter(([, n]) => String(n).toLowerCase().includes(texte))
+      .map(([id, n]) => ligne(`${interdits[id] ? 'Débannir' : 'Bannir'} ${n} (${id.slice(0, 4)})`,
+        () => base2.ref('bans/' + id).set(interdits[id] ? null : true))));
+    $('demandes').replaceChildren(...demandes.docs.flatMap(d => [
+      ligne(`Accepter le pseudo « ${d.data().pseudo} » (${d.id.slice(0, 4)})`, async () => {
+        await adm.firestore().doc('profils/' + d.id).set({ pseudo: d.data().pseudo }, { merge: true });
+        await base2.ref('annuaire/' + d.id).set(d.data().pseudo);
+        await d.ref.delete();
+      }),
+      ligne(`Refuser « ${d.data().pseudo} »`, () => d.ref.delete())
+    ]));
+  } catch (e) { $('infoAdmin').textContent = e.code || e.message; }
+}
+$('recherche').oninput = () => listeAdmin();
+$('fermerAdmin').onclick = () => { if (adm) adm.auth().signOut(); $('outils').className = 'cache'; ecran('menu'); };
+
 let avant = performance.now();
 function boucle(maintenant) {
   requestAnimationFrame(boucle);
@@ -847,13 +980,14 @@ function boucle(maintenant) {
   if (etat === 'jeu') {
     if (ARMES[arme].mun) modele.position.z += (-.5 - modele.position.z) * .2;
     animer(dt, t);
+    camera.fov += ((zoom ? 50 : 80) - camera.fov) * .2;
+    camera.updateProjectionMatrix();
     const rival = Math.max(0, ...Object.values(ennemis).map(e => e.k));
     $('score').textContent = `Toi ${joueur.k} / ${BUT}   Meilleur rival ${rival}`;
     $('vie').textContent = `Vie ${Math.ceil(joueur.vie)}`;
     $('arme').textContent = `${ARMES[arme].nom} ${ARMES[arme].mun ? munitions[arme] + '/' + ARMES[arme].mun : ''}${recharge ? ' (recharge)' : ''}`;
     $('pouvoirs').textContent = Object.keys(cheats).map(k => {
-      const c = cheats[k], reste = Math.ceil(((c.pret || 0) - performance.now()) / 1000);
-      return `${c.nom} : ${!prog.cheats.includes(k) ? 'boutique' : actif(k) ? 'actif' : reste > 0 ? reste + ' s' : 'prêt'}`;
+      return `${cheats[k].nom} : ${!prog.cheats.includes(k) ? 'boutique' : actif(k) ? 'ACTIF' : 'off'}`;
     }).join('\n');
     for (const e of Object.values(ennemis))
       e.g.traverse(m => { if (!m.isMesh) return; [].concat(m.material).forEach(x => x.depthTest = !actif('KeyG')); m.renderOrder = actif('KeyG') ? 1 : 0; });
@@ -861,6 +995,9 @@ function boucle(maintenant) {
   modele.visible = etat === 'jeu';
   if (bras) bras.s.visible = etat === 'jeu';
   boucliers(t);
+  vitrine.visible = etat === 'lobby';
+  if (carte) carte.visible = etat !== 'lobby';
+  vitrine.rotation.y = Math.sin(t * .5) * .5;
   rendu.render(scene, camera);
 }
 requestAnimationFrame(boucle);
