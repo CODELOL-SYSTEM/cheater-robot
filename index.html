@@ -80,10 +80,28 @@ select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px
 @keyframes eclat{to{opacity:1;transform:scale(1.4)}}
 @keyframes surgit{0%{opacity:0;transform:scale(.2)}70%{opacity:1;transform:scale(1.2)}100%{opacity:1;transform:scale(1)}}
 @keyframes onde{to{box-shadow:inset 0 0 40px 8px #ff8a1f88}}
+#nav{position:fixed;top:0;left:0;right:0;z-index:4;display:flex;flex-wrap:wrap;gap:6px;padding:10px 170px 10px 12px;background:#0d0e2ad9}
+#nav button{font-size:16px;padding:8px 16px}
+#nav.cache,#lancement.cache,#outils.cache,#banni.cache{display:none}
+.ecran{padding-top:110px}
+#pieces{pointer-events:auto;cursor:pointer;z-index:6}
+#menu{background:linear-gradient(100deg,#1b1d4af2 25%,#1b1d4a22 70%)}
+#lancement{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:16px;border-radius:16px;background:#0d0e2ae6}
+#lancerMenu{position:fixed;right:30px;bottom:30px;font-size:38px;padding:18px 70px}
+.ligne{flex-wrap:wrap}
+#mdp,#recherche{font:inherit;padding:10px;border-radius:10px}
+#banni{position:fixed;inset:0;z-index:99;background:#d4001a;color:#fff;display:flex;align-items:center;justify-content:center;font:700 22vw 'Chakra Petch',sans-serif}
+.cube{width:170px;height:170px;position:relative;transform-style:preserve-3d;animation:tourne 1.5s cubic-bezier(.4,0,.2,1) forwards}
+.cube i{position:absolute;inset:0;border:8px solid var(--c);background:linear-gradient(135deg,#2b2e63ee,#7a3fd0ee);box-shadow:inset 0 0 40px var(--c);--d:rotateY(0deg);transform:var(--d) translateZ(85px);animation:eclate .6s 1.5s forwards}
+.cube i:nth-child(2){--d:rotateY(90deg)}.cube i:nth-child(3){--d:rotateY(180deg)}.cube i:nth-child(4){--d:rotateY(-90deg)}.cube i:nth-child(5){--d:rotateX(90deg)}.cube i:nth-child(6){--d:rotateX(-90deg)}
+@keyframes tourne{from{transform:rotateX(0) rotateY(0) scale(.4)}to{transform:rotateX(690deg) rotateY(765deg) scale(1)}}
+@keyframes eclate{to{transform:var(--d) translateZ(320px);opacity:0}}
 </style>
 </head>
 <body>
-<div id="pieces"></div>
+<div id="pieces" role="button" tabindex="0"></div>
+<nav id="nav"><button id="ongletJouer">JOUER</button><button id="ouvrirCasier">CASIER</button><button id="ouvrirBoutique">BOUTIQUE</button><button id="ongletPass">BATTLE PASS</button><button id="ouvrirTouches">TOUCHES</button></nav>
+<div id="banni" class="cache">BANNI</div>
 <div id="hud" class="cache">
   <div id="score"></div><div id="vise">+</div><div id="vie"></div><div id="arme"></div><div id="pouvoirs"></div><div id="liste"></div><div id="cases"></div>
 </div>
@@ -98,18 +116,18 @@ select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px
     <input type="file" id="fichier" accept="image/*" hidden>
   </div>
   <p id="message" role="status"></p>
+  <div id="lancement" class="cache">
   <label>Carte <select id="map"><option value="fps_shooter_game_arena_map_v3">Arène</option><option value="town_arena_tdm_shooting_map">Ville</option><option value="low_poly_industrial_zone">Zone industrielle</option></select></label>
   <label>Joueurs max (partie privée) <select id="max"><option>2</option><option>4</option><option selected>8</option><option>12</option><option>16</option></select></label>
   <label><input type="checkbox" id="couteau"> Couteau uniquement</label>
-  <button id="ouvrirBoutique">Boutique, battle pass et cadeau</button>
-  <button id="ouvrirCasier">Casier</button>
-  <button id="ouvrirTouches">Touches</button>
   <button id="jouer">Partie publique</button>
   <button id="creer">Créer une partie privée</button>
   <div class="ligne">
     <input id="code" maxlength="6" placeholder="CODE" aria-label="Code de la partie privée">
     <button id="rejoindre">Rejoindre</button>
   </div>
+  </div>
+  <button id="lancerMenu">LANCER</button>
   <p>ZQSD bouger, Espace sauter, autres commandes dans Touches<br>Cheats : achetés en boutique : F vitesse, V super saut, G wallhack, E aimbot</p>
 </section>
 <section class="ecran cache" id="boutique">
@@ -119,20 +137,28 @@ select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px
   <h2>Armes et cheats</h2>
   <button id="coffre">Ouvrir un coffre d’arme (500)</button>
   <div id="articles" class="ligne" style="flex-wrap:wrap"></div>
+  <button id="boiteTenue">Boîte de tenue (1000)</button>
+  <button id="packViseur">Pack de viseur (300)</button>
   <button id="pack">Ouvrir un pack de cheats (300)</button>
   <p>Commun 55 %, Rare 30 %, Épique 12 %, Légendaire 3 %</p>
   <h2 id="resultatPack" role="status"></h2><button id="fermer">Retour</button>
 </section>
 <section class="ecran cache" id="casier">
   <h2>Casier</h2><p id="fixes"></p><p>Choisis ton arme principale :</p>
-  <div id="principales" class="ligne" style="flex-wrap:wrap"></div><button id="fermerCasier">Retour</button>
+  <div id="principales" class="ligne" style="flex-wrap:wrap"></div><p>Tenue</p><div id="tenues" class="ligne"></div><p>Viseur</p><div id="viseurs" class="ligne"></div><button id="fermerCasier">Retour</button>
 </section>
 <section class="ecran cache" id="touches">
   <h2>Touches</h2><p>Clique sur une action puis appuie sur la nouvelle touche. La molette change aussi d’arme.</p>
   <div id="listeTouches" class="ligne" style="flex-wrap:wrap"></div><button id="fermerTouches">Retour</button>
 </section>
 <div id="bouclier" class="cache">Bouclier actif</div>
-<div id="boite" class="cache" role="status"><div class="coffre"><i></i><b></b></div><h2 id="gain"></h2><p>Clique pour continuer</p></div>
+<div id="boite" class="cache" role="status"><div class="cube"><i></i><i></i><i></i><i></i><i></i><i></i></div><h2 id="gain"></h2><p>Clique pour continuer</p></div>
+<section class="ecran cache" id="admin">
+  <h2>Admin</h2><div class="ligne"><input id="mdp" type="password" placeholder="Mot de passe"><button id="connexion">Entrer</button></div>
+  <p id="infoAdmin" role="status"></p>
+  <div id="outils" class="cache"><input id="recherche" placeholder="Rechercher un pseudo"><div id="joueursAdmin" class="ligne"></div><h2>Demandes de pseudo</h2><div id="demandes" class="ligne"></div></div>
+  <button id="fermerAdmin">Fermer</button>
+</section>
 <section class="ecran cache" id="attente"><h2>Recherche d’une partie…</h2></section>
 <section class="ecran cache" id="pause">
   <h2>Prêt ?</h2>
