@@ -1,755 +1,127 @@
-// Colle ici la configuration Firebase (laisser vide = entraînement contre des bots)
-const FIREBASE_CONFIG = { apiKey: 'AIzaSyCOfQbyzYj8Cj1iWMpDdVqFbtGKQDytylw', authDomain: 'robot-cheater.firebaseapp.com',
-  databaseURL: 'https://robot-cheater-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'robot-cheater', appId: '1:144959205401:web:722d72c9fcba31fdc7fa88' };
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHEAT FFA</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{overflow:hidden;background:#1b1d4a;color:#f4f2ff;font:500 18px 'Chakra Petch',sans-serif}
+canvas{display:block}
+.ecran{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:16px;padding:8vw;background:linear-gradient(100deg,#1b1d4af2 45%,#1b1d4a88)}
+.cache,.ecran.cache,#hud.cache{display:none}
+h1{font-size:clamp(48px,10vw,120px);line-height:.95;text-shadow:5px 5px 0 #ff3d9a}
+h2{font-size:42px}
+button{font:700 22px 'Chakra Petch',sans-serif;background:#ffd23f;color:#1b1d4a;border:0;padding:14px 38px;cursor:pointer}
+button:hover,button:focus-visible{background:#fff;outline:3px solid #ff3d9a}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 3px #000}
+#hud div{position:absolute}
+#vise{left:50%;top:50%;transform:translate(-50%,-50%);font-size:28px}
+#vise.touche{color:#ff3d9a;font-size:46px}
+#vie{left:24px;bottom:20px;font-size:34px}
+#arme{right:24px;bottom:20px;font-size:26px;text-align:right}
+#score{left:0;right:0;top:14px;text-align:center}
+#pouvoirs{left:24px;top:56px;white-space:pre-line;font-size:15px}
+#profil{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#pp{width:72px;height:72px;border-radius:50%;border:3px solid #ffd23f}
+#pseudo{font:inherit;padding:10px;width:200px}
+#profil button{font-size:16px;padding:10px 16px}
+#liste{right:20px;top:64px}
+#liste p{margin-bottom:4px}
+#liste img{width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:8px}
+.ecran{justify-content:safe center;overflow-y:auto}
+.ecran>*{flex-shrink:0}
+.ligne{display:flex;gap:10px}
+#code{font:inherit;width:140px;padding:10px;text-transform:uppercase}
+#salle{user-select:all}
+#cases{left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px}
+#cases img{width:96px;height:52px;background:#1b1d4acc;border:2px solid #6f78c9}
+#cases img.choisie{border-color:#ffd23f}
+#passe{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding-bottom:8px}
+#passe div{flex:0 0 110px;white-space:pre-line;text-align:center;padding:10px;border:2px solid #6f78c9;font-size:15px}
+#passe .dispo{border-color:#ffd23f}
+#passe .pris{opacity:.5}
+#cases img.bloquee{opacity:.25}
+button:disabled{opacity:.45;cursor:default}
+#pieces{position:fixed;right:16px;top:12px;z-index:5;padding:8px 18px;border-radius:30px;background:#1b1d4ae6;border:2px solid #ffd23f;color:#ffd23f;font-weight:700;pointer-events:none}
+.ecran{background:repeating-linear-gradient(115deg,#ffffff0a 0 40px,transparent 40px 80px),linear-gradient(100deg,#1b1d4af5 45%,#3a1d6acc);background-size:184px 100%,100% 100%;animation:fond 6s linear infinite}
+.ecran>*{animation:entree .45s ease-out both}
+.ecran>:nth-child(n+3){animation-delay:.08s}
+.ecran>:nth-child(n+5){animation-delay:.16s}
+.ecran>:nth-child(n+7){animation-delay:.24s}
+.ecran>:nth-child(n+9){animation-delay:.32s}
+button,#profil button{position:relative;overflow:hidden;border-radius:14px;background:linear-gradient(135deg,#ffd23f,#ff8a3d 55%,#ff3d9a);box-shadow:0 5px 0 #7a1c56,0 10px 24px #0006;transition:transform .15s,box-shadow .15s}
+button::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:35%;background:#fff6;transform:skewX(-20deg);animation:brille 3s infinite}
+button:hover:not(:disabled){background:linear-gradient(135deg,#fff,#ffd23f);transform:translateY(-3px) scale(1.04)}
+button:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #7a1c56}
+select,#pseudo,#code{font:inherit;padding:8px 12px;border-radius:10px;border:2px solid #6f78c9;background:#262966;color:#fff}
+.bandeau{width:100%;overflow:hidden;white-space:nowrap;color:#ffd23f}
+.bandeau span{display:inline-block;padding-left:100%;animation:defile 18s linear infinite}
+#passe{scroll-snap-type:x mandatory;min-height:110px}
+#passe div{scroll-snap-align:start;border-radius:12px;background:#262966}
+@keyframes fond{to{background-position:184px 0,0 0}}
+@keyframes entree{from{opacity:0;transform:translateX(-60px)}}
+@keyframes brille{60%,100%{left:140%}}
+@keyframes defile{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){*,*::after{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="pieces"></div>
+<div id="hud" class="cache">
+  <div id="score"></div><div id="vise">+</div><div id="vie"></div><div id="arme"></div><div id="pouvoirs"></div><div id="liste"></div><div id="cases"></div>
+</div>
+<section class="ecran" id="menu">
+  <div class="bandeau" aria-hidden="true"><span>AIMBOT • WALLHACK • SUPER SAUT • VITESSE • AK AU NIVEAU 50 • CADEAU DU JOUR • AIMBOT • WALLHACK • SUPER SAUT • VITESSE •</span></div>
+  <h1>CHEAT<br>FFA</h1>
+  <p>Chacun pour soi. Le premier à 15 éliminations gagne.</p>
+  <div id="profil">
+    <img id="pp" alt="Ta photo de profil">
+    <input id="pseudo" maxlength="16" aria-label="Ton pseudo">
+    <button id="choisir">Changer ma photo</button>
+    <input type="file" id="fichier" accept="image/*" hidden>
+  </div>
+  <p id="message" role="status"></p>
+  <label>Carte <select id="map"><option value="fps_shooter_game_arena_map_v3">Arène</option><option value="town_arena_tdm_shooting_map">Ville</option><option value="low_poly_industrial_zone">Zone industrielle</option></select></label>
+  <label>Joueurs max (partie privée) <select id="max"><option>2</option><option>4</option><option selected>8</option><option>12</option></select></label>
+  <label><input type="checkbox" id="couteau"> Couteau uniquement</label>
+  <button id="ouvrirBoutique">Boutique, battle pass et cadeau</button>
+  <button id="jouer">Partie publique</button>
+  <button id="creer">Créer une partie privée</button>
+  <div class="ligne">
+    <input id="code" maxlength="6" placeholder="CODE" aria-label="Code de la partie privée">
+    <button id="rejoindre">Rejoindre</button>
+  </div>
+  <p>ZQSD bouger, Espace sauter, Maj glisser, R recharger, 1 à 5 armes<br>Cheats : achetés en boutique : F vitesse, V super saut, G wallhack, E aimbot</p>
+</section>
+<section class="ecran cache" id="boutique">
+  <h2>Boutique de cheats</h2><p id="solde"></p><button id="cadeau">Cadeau du jour (+200)</button>
+  <h2>Battle pass</h2><div id="passe"></div>
+  <button id="reclamer">Récupérer mes récompenses</button>
+  <h2>Armes et cheats</h2>
+  <button id="coffre">Ouvrir un coffre d’arme (500)</button>
+  <div id="articles" class="ligne" style="flex-wrap:wrap"></div>
+  <button id="pack">Ouvrir un pack de cheats (300)</button>
+  <p>Commun 55 %, Rare 30 %, Épique 12 %, Légendaire 3 %</p>
+  <h2 id="resultatPack" role="status"></h2><button id="fermer">Retour</button>
+</section>
+<section class="ecran cache" id="attente"><h2>Recherche d’une partie…</h2></section>
+<section class="ecran cache" id="pause">
+  <h2>Prêt ?</h2>
+  <p id="salle"></p>
+  <button id="reprendre">Entrer dans l’arène</button>
+  <button id="quitter">Retour au menu</button>
+</section>
+<section class="ecran cache" id="fin"><h2 id="resultat"></h2><button id="retour">Retour au menu</button></section>
 
-const MUSIQUES = {};
-['lobby','matchmaking','combat','victoire','defaite'].forEach(n => MUSIQUES[n] = `assets/musics/musique-${n}.mp3`);
-const lecteur = new Audio();
-lecteur.loop = true;
-lecteur.volume = .15;
-function jouerMusique(nom) {
-  if (lecteur.getAttribute('src') !== MUSIQUES[nom]) lecteur.src = MUSIQUES[nom];
-  lecteur.play().catch(() => {});
-}
-function son(nom) { new Audio(`assets/sounds/${nom}.mp3`).play().catch(() => {}); }
-
-const ARMES = [
-  { nom: 'Pistolet', id: 'pistolet', deg: 22, cad: .3, mun: 12, rech: 1.2, c: 0x999999 },
-  { nom: 'Fusil d’assaut', id: 'fusil', deg: 16, cad: .1, mun: 30, rech: 2, auto: true, c: 0x3d6b4f },
-  { nom: 'AK', id: 'ak', deg: 24, cad: .14, mun: 30, rech: 2.2, auto: true, c: 0x8a5a2b },
-  { nom: 'Pompe', id: 'pompe', deg: 13, cad: .9, mun: 6, rech: .45, plombs: 7, disp: .06, c: 0x33334d },
-  { nom: 'Couteau', id: 'couteau', deg: 999, cad: .5, portee: 2.5, c: 0xdddddd }
-];
-const BUT = 15;
-const $ = id => document.getElementById(id);
-const hasard = n => (Math.random() - .5) * n;
-
-// Scène
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x6f78c9);
-scene.fog = new THREE.Fog(0x6f78c9, 30, 90);
-const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, .05, 200);
-camera.rotation.order = 'YXZ';
-scene.add(camera);
-const rendu = new THREE.WebGLRenderer({ antialias: true });
-rendu.setSize(innerWidth, innerHeight);
-document.body.prepend(rendu.domElement);
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  rendu.setSize(innerWidth, innerHeight);
-});
-scene.add(new THREE.HemisphereLight(0xffffff, 0x303060, 1));
-const soleil = new THREE.DirectionalLight(0xffffff, .6);
-soleil.position.set(10, 30, 5);
-scene.add(soleil);
-
-function bloc(w, h, d, couleur, x, y, z, parent = scene) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: couleur }));
-  m.position.set(x, y, z);
-  parent.add(m);
-  return m;
-}
-// ---------- Cartes GLB et collisions (grille de triangles) ----------
-const CARTES = { fps_shooter_game_arena_map_v3: 45, town_arena_tdm_shooting_map: 100, low_poly_industrial_zone: 70 };
-let grille = new Map(), carte = null, demi = 20, niveauSol = 0, nomCarte = '';
-const BAS = new THREE.Vector3(0, -1, 0), C = 3, cle = (x, z) => Math.floor(x / C) + ',' + Math.floor(z / C);
-function toucheCarte(o, dir, loin) {
-  const ray = new THREE.Ray(o, dir), vus = new Set(), p = new THREE.Vector3(), q = new THREE.Vector3();
-  let mieux = null;
-  const plat = Math.hypot(dir.x, dir.z), pas = plat > .01 ? 1 / plat : loin;
-  for (let d = 0; d <= loin + pas; d += pas) {
-    ray.at(Math.min(d, loin), q);
-    const k = cle(q.x, q.z);
-    if (!vus.has(k)) {
-      vus.add(k);
-      for (const t of grille.get(k) || []) {
-        if (!ray.intersectTriangle(t.a, t.b, t.c, false, p)) continue;
-        const dist = o.distanceTo(p);
-        if (dist <= loin && (!mieux || dist < mieux.distance)) mieux = { distance: dist, point: p.clone() };
-      }
-    }
-    if (mieux && mieux.distance <= d - C) break;
-    if (d >= loin) break;
-  }
-  return mieux;
-}
-async function chargerCarte(nom) {
-  if (nom === nomCarte) return;
-  const gltf = await new THREE.GLTFLoader().loadAsync(`assets/models/maps/${nom}.glb`);
-  if (carte) scene.remove(carte);
-  carte = gltf.scene;
-  let boite = new THREE.Box3().setFromObject(carte);
-  const t = boite.getSize(new THREE.Vector3()), k = CARTES[nom] / Math.max(t.x, t.z);
-  carte.scale.multiplyScalar(k);
-  carte.position.copy(boite.getCenter(new THREE.Vector3()).multiplyScalar(-k));
-  carte.position.y = -boite.min.y * k;
-  scene.add(carte); carte.updateMatrixWorld(true);
-  demi = CARTES[nom] / 2; grille = new Map();
-  carte.traverse(m => {
-    if (!m.isMesh) return;
-    const pos = m.geometry.attributes.position, idx = m.geometry.index, n = idx ? idx.count : pos.count;
-    for (let i = 0; i < n; i += 3) {
-      const [a, b, c] = [0, 1, 2].map(j => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i + j) : i + j).applyMatrix4(m.matrixWorld));
-      const tri = { a, b, c };
-      for (let x = Math.floor(Math.min(a.x, b.x, c.x) / C); x <= Math.floor(Math.max(a.x, b.x, c.x) / C); x++)
-        for (let z = Math.floor(Math.min(a.z, b.z, c.z) / C); z <= Math.floor(Math.max(a.z, b.z, c.z) / C); z++) {
-          const cl = x + ',' + z;
-          if (!grille.has(cl)) grille.set(cl, []);
-          grille.get(cl).push(tri);
-        }
-    }
-  });
-  const sols = [];
-  for (let i = 0; i < 80; i++) { const h = toucheCarte(new THREE.Vector3(hasard(demi), 200, hasard(demi)), BAS, 400); if (h) sols.push(h.point.y); }
-  niveauSol = sols.sort((a, b) => a - b)[Math.floor(sols.length * .3)] || 0;
-  nomCarte = nom;
-}
-const sol = (x, y, z) => toucheCarte(new THREE.Vector3(x, y, z), BAS, 60);
-function libre(p, dx, dz) {
-  const d = Math.hypot(dx, dz);
-  return !d || [.8, 1.5].every(h => !toucheCarte(new THREE.Vector3(p.x, p.y + h, p.z), new THREE.Vector3(dx / d, 0, dz / d), d + .35));
-}
-function pointLibre() {
-  for (let i = 0; i < 200; i++) {
-    const h = sol(hasard(demi * 1.6), niveauSol + 40, hasard(demi * 1.6));
-    if (h && Math.abs(h.point.y - niveauSol) < 1.5) return h.point;
-  }
-  return new THREE.Vector3(0, niveauSol + 2, 0);
-}
-
-// Arme visible
-const modele = new THREE.Group(), vues = [];
-modele.position.set(.16, -.2, -.5);
-camera.add(modele);
-
-let salleActuelle = 'public', etat = 'lobby', jeton = 0, db = null, base = null, moi = null, dernierEnvoi = 0;
-if (FIREBASE_CONFIG.apiKey) {
-  firebase.initializeApp(FIREBASE_CONFIG);
-  db = firebase.database();
-}
-const joueur = { pos: new THREE.Vector3(), vy: 0, vie: 100, k: 0, sol: true, glisse: 0 };
-const ennemis = {};
-const touches = {};
-const cheats = { KeyF: { nom: 'F Vitesse' }, KeyV: { nom: 'V Super saut' }, KeyG: { nom: 'G Wallhack' }, KeyE: { nom: 'E Aimbot' } };
-let arme = 4, munitions = [], tirPret = 0, recharge = 0, clic = false;
-const actif = c => cheats[c].fin > performance.now();
-
-// Profil : pseudo et photo (PP)
-const PP_DEFAUT = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#ff3d9a"/><circle cx="48" cy="36" r="18" fill="#fff"/><path d="M14 96a34 34 0 0 1 68 0" fill="#fff"/></svg>');
-const profil = { pseudo: 'Joueur', pp: PP_DEFAUT };
-const fs = db ? firebase.firestore() : null;
-let uid = null;
-const message = texte => $('message').textContent = texte;
-function afficherProfil() { $('pp').src = profil.pp; $('pseudo').value = profil.pseudo; }
-function sauver() {
-  afficherProfil();
-  if (uid) fs.doc('profils/' + uid).set({ pseudo: profil.pseudo, pp: profil.pp })
-    .catch(e => message(`Profil non enregistré : ${e.code}`));
-}
-afficherProfil();
-if (fs) firebase.auth().onAuthStateChanged(async u => {
-  if (!u) return firebase.auth().signInAnonymously().catch(e => message(`Connexion impossible : ${e.code}`));
-  uid = u.uid;
-  try {
-    const d = await fs.doc('profils/' + uid).get();
-    if (d.exists) Object.assign(profil, d.data());
-    message('');
-  } catch (e) { message(`Profil illisible : ${e.code}`); }
-  afficherProfil();
-});
-$('pseudo').onchange = () => { profil.pseudo = $('pseudo').value.trim().slice(0, 16) || 'Joueur'; sauver(); };
-$('choisir').onclick = () => $('fichier').click();
-$('fichier').onchange = async () => {
-  const f = $('fichier').files[0];
-  if (!f) return;
-  try {
-    const img = await createImageBitmap(f), c = document.createElement('canvas');
-    const cote = Math.min(img.width, img.height);
-    c.width = c.height = 96;
-    c.getContext('2d').drawImage(img, (img.width - cote) / 2, (img.height - cote) / 2, cote, cote, 0, 0, 96, 96);
-    profil.pp = c.toDataURL('image/jpeg', .8);
-    sauver();
-  } catch { message('Image illisible, choisis un JPG ou un PNG.'); }
-};
-function majListe() {
-  if (etat !== 'jeu') return;
-  const tous = [{ ...profil, k: joueur.k }, ...Object.values(ennemis).map(e => ({ ...e.profil, k: e.k }))];
-  $('liste').replaceChildren(...tous.sort((a, b) => b.k - a.k).map(j => {
-    const ligne = document.createElement('p'), img = new Image();
-    img.src = String(j.pp).startsWith('data:image/') ? j.pp : PP_DEFAUT;
-    img.alt = '';
-    ligne.append(img, `${j.pseudo}  ${j.k}`);
-    return ligne;
-  }));
-}
-setInterval(majListe, 500);
-setInterval(() => $('pieces').textContent = `🪙 ${prog.pieces} pièces`, 300);
-
-function creerEnnemi(id, infos) {
-  const g = new THREE.Group();
-  bloc(.7, 1.4, .5, 0xffd23f, 0, .7, 0, g);
-  bloc(.45, .45, .45, 0xf4c7a1, 0, 1.65, 0, g).name = 'tete';
-  g.children.forEach(m => m.userData.id = id);
-  g.position.set(infos.x || 0, infos.y || 0, infos.z || 0);
-  scene.add(g);
-  const e = ennemis[id] = { g, vie: 100, k: 0, tir: 0, cible: pointLibre(), ...infos,
-    profil: { pseudo: id.startsWith('bot') ? 'Bot ' + (+id.slice(3) + 1) : 'Joueur', pp: PP_DEFAUT } };
-  if (fs && infos.uid) fs.doc('profils/' + infos.uid).get()
-    .then(d => { if (d.exists) e.profil = d.data(); }).catch(() => {});
-  equiper(e);
-  return e;
-}
-function retirer(id) { scene.remove(ennemis[id].g); delete ennemis[id]; }
-
-function reapparaitre() {
-  joueur.pos.copy(pointLibre());
-  joueur.vie = 100; joueur.vy = 0; recharge = 0;
-  munitions = ARMES.map(a => a.mun);
-}
-function changerArme(i) {
-  if (reglages.couteau || (i !== 4 && !prog.armes.includes(ARMES[i].id))) i = 4;
-  arme = i; recharge = 0;
-  montrerArme(i);
-}
-function ecran(nom) {
-  ['menu','attente','pause','fin','boutique'].forEach(e => $(e).classList.toggle('cache', e !== nom));
-  $('hud').classList.toggle('cache', etat !== 'jeu');
-}
-
-function lancer(salle) {
-  if (db && !uid) return message('Connexion à Firebase en cours. Si ça dure, vérifie ta configuration.');
-  const essai = ++jeton;
-  salleActuelle = salle;
-  base = db && db.ref('cheatffa/' + salle);
-  etat = 'matchmaking'; ecran('attente'); jouerMusique('matchmaking');
-  Promise.all([chargerCarte(reglages.map), new Promise(ok => setTimeout(ok, 2000))])
-    .then(() => { if (essai === jeton) entrer(); })
-    .catch(() => { menu(); message(`Carte introuvable : ${reglages.map}.glb`); });
-}
-function entrer() {
-  $('salle').textContent = salleActuelle.startsWith('public') ? 'Partie publique' : `Partie privée, code : ${salleActuelle}`;
-  etat = 'jeu'; joueur.k = 0; reapparaitre(); changerArme(4);
-  for (const c in cheats) cheats[c].fin = cheats[c].pret = 0;
-  jouerMusique('combat'); ecran('pause');
-  if (!db) { for (let i = 0; i < 4; i++) creerEnnemi('bot' + i, pointLibre()); return; }
-  moi = base.child('joueurs').push().key;
-  const fiche = base.child('joueurs/' + moi), coups = base.child('coups/' + moi);
-  fiche.onDisconnect().remove(); coups.onDisconnect().remove();
-  coups.on('child_added', s => {
-    const c = s.val(); s.ref.remove();
-    if (etat !== 'jeu') return;
-    if (c.kill) marquer(); else subir(c.n, c.de);
-  });
-  base.child('joueurs').on('value', s => {
-    if (etat !== 'jeu') return;
-    const tous = s.val() || {};
-    for (const id in ennemis) if (!tous[id]) retirer(id);
-    for (const id in tous) {
-      if (id === moi) continue;
-      const j = tous[id], e = ennemis[id] || creerEnnemi(id, j);
-      const gagne = e.k < BUT && j.k >= BUT;
-      e.k = j.k; e.g.position.set(j.x, j.y, j.z); e.g.rotation.y = j.r;
-      if (gagne) return terminer(false);
-    }
-  });
-}
-function envoyer() {
-  const p = joueur.pos;
-  base.child('joueurs/' + moi).set({ uid, x: p.x, y: p.y, z: p.z, r: camera.rotation.y, k: joueur.k });
-}
-function nettoyer() {
-  for (const id in ennemis) retirer(id);
-  if (db && moi) {
-    const fiche = base.child('joueurs/' + moi), coups = base.child('coups/' + moi);
-    base.child('joueurs').off(); coups.off();
-    // Court délai pour que les autres voient le score final
-    setTimeout(() => { fiche.remove(); coups.remove(); }, 1500);
-    moi = null;
-  }
-}
-function terminer(victoire) {
-  etat = 'fin'; clic = false;
-  if (db) envoyer();
-  nettoyer(); document.exitPointerLock();
-  $('resultat').textContent = victoire ? 'Victoire' : 'Défaite';
-  ecran('fin'); jouerMusique(victoire ? 'victoire' : 'defaite');
-}
-function menu() {
-  jeton++;
-  if (etat === 'jeu') nettoyer();
-  etat = 'lobby'; ecran('menu'); jouerMusique('lobby');
-}
-
-function marquer() {
-  joueur.k++; son('elimination'); gagnerXP();
-  if (joueur.k >= BUT) terminer(true);
-}
-function subir(n, auteur) {
-  joueur.vie -= n; 
-  if (joueur.vie > 0) return;
-  if (db) base.child('coups/' + auteur).push({ kill: true });
-  else if (++ennemis[auteur].k >= BUT) return terminer(false);
-  reapparaitre();
-}
-function toucher(id, n) {
-  const e = ennemis[id];
-  if (!e) return;
-  $('vise').classList.add('touche');
-  setTimeout(() => $('vise').classList.remove('touche'), 100);
-  if (db) return base.child('coups/' + id).push({ de: moi, n });
-  e.vie -= n;
-  if (e.vie <= 0) { e.vie = 100; e.g.position.copy(pointLibre()); marquer(); }
-}
-
-const rayon = new THREE.Raycaster();
-function tirer(t) {
-  const a = ARMES[arme];
-  if (t < tirPret) return;
-  if (a.mun && munitions[arme] === 0) { tirPret = t + .4; return recharger(t); }
-  tirPret = t + a.cad; recharge = 0;
-  if (a.mun) { munitions[arme]--; son(`arme-${a.id}-tir`); } else son('arme-couteau-attaque');
-  if (a.id === 'pompe') setTimeout(() => son('arme-pompe-pompage'), 350);
-  if (a.mun) modele.position.z = -.44;
-  frappe = t;
-  const degats = {};
-  if (actif('KeyE')) viserAuto();
-  camera.updateMatrixWorld();
-  for (let i = 0; i < (a.plombs || 1); i++) {
-    rayon.setFromCamera(new THREE.Vector2(hasard(a.disp || .01), hasard(a.disp || .01)), camera);
-    rayon.far = a.portee || 100;
-    scene.updateMatrixWorld();
-    const h = rayon.intersectObjects(Object.values(ennemis).flatMap(e => e.g.children), false)[0];
-    const mur = toucheCarte(rayon.ray.origin, rayon.ray.direction, h ? h.distance : rayon.far);
-    if (a.mun) laser(mur ? mur.point : h ? h.point : rayon.ray.at(60, new THREE.Vector3()));
-    if (mur || !h) continue;
-    const id = h.object.userData.id;
-    degats[id] = (degats[id] || 0) + a.deg * (h.object.name === 'tete' ? 2 : 1);
-    effet('eclat', h.point, 250, o => { o.quaternion.copy(camera.quaternion); o.scale.setScalar(.9); });
-    const s0 = sol(h.point.x, h.point.y, h.point.z);
-    if (s0) effet('flaque', s0.point.setY(s0.point.y + .02), 8000, o => o.scale.setScalar(1.2));
-  }
-  for (const id in degats) {
-    if (etat === 'jeu') toucher(id, degats[id]);
-  }
-}
-function viserAuto() {
-  const oeil = camera.position;
-  const cibles = Object.values(ennemis).map(e => e.g.position.clone().setY(e.g.position.y + 1.6))
-    .filter(c => !toucheCarte(oeil, c.clone().sub(oeil).normalize(), oeil.distanceTo(c)))
-    .sort((a, b) => oeil.distanceTo(a) - oeil.distanceTo(b));
-  if (cibles[0]) { camera.lookAt(cibles[0]); camera.rotation.z = 0; }
-}
-function recharger(t) {
-  const a = ARMES[arme];
-  if (!a.mun || recharge || munitions[arme] >= a.mun) return;
-  recharge = t + a.rech;
-  son(`arme-${a.id}-rechargement`);
-}
-
-// Commandes
-addEventListener('keydown', e => {
-  touches[e.code] = true;
-  if (etat !== 'jeu' || e.repeat) return;
-  const t = performance.now() / 1000;
-  const n = ['Digit1','Digit2','Digit3','Digit4','Digit5'].indexOf(e.code);
-  if (n >= 0) changerArme(n);
-  if (e.code === 'KeyR') recharger(t);
-  if ((e.code === 'ShiftLeft' || e.code === 'KeyC') && joueur.sol) { joueur.glisse = .7; son('glissade'); }
-  const c = cheats[e.code];
-  if (c && prog.cheats.includes(e.code) && performance.now() > (c.pret || 0)) { c.fin = performance.now() + 5000; c.pret = performance.now() + 20000; }
-});
-addEventListener('keyup', e => touches[e.code] = false);
-addEventListener('mousedown', () => { if (document.pointerLockElement) { clic = true; tirer(performance.now() / 1000); } });
-addEventListener('mouseup', () => clic = false);
-addEventListener('mousemove', e => {
-  if (!document.pointerLockElement) return;
-  camera.rotation.y -= e.movementX * .0022;
-  camera.rotation.x = Math.max(-1.5, Math.min(1.5, camera.rotation.x - e.movementY * .0022));
-});
-document.addEventListener('pointerlockchange', () => {
-  clic = false;
-  if (etat === 'jeu') ecran(document.pointerLockElement ? null : 'pause');
-});
-$('jouer').onclick = () => { lire(); lancer(`public-${reglages.map}-${+reglages.couteau}`); };
-$('creer').onclick = () => {
-  if (!db) return message('Les parties privées demandent la configuration Firebase.');
-  const lettres = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  if (!uid) return message('Connexion en cours…');
-  lire();
-  lancer(Array.from(crypto.getRandomValues(new Uint8Array(6)), n => lettres[n % 32]).join(''));
-  base.child('infos').set(reglages);
-};
-$('rejoindre').onclick = async () => {
-  if (!db || !uid) return message('Connexion Firebase nécessaire.');
-  const code = $('code').value.trim().toUpperCase();
-  if (!/^[A-Z2-9]{6}$/.test(code)) return message('Le code contient 6 caractères.');
-  try {
-    const s = await db.ref(`cheatffa/${code}/joueurs`).once('value');
-    if (!s.exists()) return message('Aucune partie avec ce code.');
-    const infos = (await db.ref(`cheatffa/${code}/infos`).once('value')).val();
-    if (!infos) return message('Partie invalide.');
-    if (s.numChildren() >= infos.max) return message('Partie pleine.');
-    if (etat === 'lobby') { message(''); Object.assign(reglages, infos); lancer(code); }
-  } catch (e) { message(`Impossible de rejoindre : ${e.code || e.message}`); }
-};
-$('reprendre').onclick = () => rendu.domElement.requestPointerLock();
-$('quitter').onclick = $('retour').onclick = menu;
-addEventListener('pointerdown', () => { if (etat === 'lobby') jouerMusique('lobby'); }, { once: true });
-
-function bouger(dt) {
-  const av = (touches.KeyW ? 1 : 0) - (touches.KeyS ? 1 : 0);
-  const cote = (touches.KeyD ? 1 : 0) - (touches.KeyA ? 1 : 0);
-  joueur.glisse = Math.max(0, joueur.glisse - dt);
-  const v = (joueur.glisse ? 13 : 7) * (actif('KeyF') ? 1.7 : 1) * dt / (Math.hypot(av, cote) || 1);
-  const s = Math.sin(camera.rotation.y), c = Math.cos(camera.rotation.y), p = joueur.pos;
-  for (const [dx, dz] of [[(-s * av + c * cote) * v, 0], [0, (-c * av - s * cote) * v]])
-    if (libre(p, dx, dz)) { p.x += dx; p.z += dz; }
-  if (touches.Space && joueur.sol) { joueur.vy = actif('KeyV') ? 13 : 7.5; son('saut'); }
-  joueur.vy -= 20 * dt;
-  p.y += joueur.vy * dt;
-  const h = sol(p.x, p.y + .7, p.z);
-  joueur.sol = !!h && joueur.vy <= 0 && p.y <= h.point.y + .05;
-  if (joueur.sol) { p.y = h.point.y; joueur.vy = 0; }
-  if (p.y < niveauSol - 8) {
-    joueur.k = Math.max(0, joueur.k - 1);
-    son('mort');
-    reapparaitre();
-  }
-  camera.position.set(p.x, p.y + (joueur.glisse ? 1 : 1.65), p.z);
-}
-function bots(dt, t) {
-  for (const id in ennemis) {
-    const e = ennemis[id], p = e.g.position;
-    const dir = e.cible.clone().sub(p).setY(0);
-    const suivant = p.clone().addScaledVector(dir.normalize(), 3 * dt);
-    const h = sol(suivant.x, p.y + .7, suivant.z);
-    if (!h || !libre(p, suivant.x - p.x, suivant.z - p.z) || Math.hypot(e.cible.x - p.x, e.cible.z - p.z) < 1) e.cible = pointLibre();
-    else { p.copy(suivant).setY(h.point.y); e.g.rotation.y = Math.atan2(-dir.x, -dir.z); }
-    if (t < e.tir) continue;
-    e.tir = t + 1 + Math.random();
-    const oeil = p.clone().setY(p.y + 1.6), vers = camera.position.clone().sub(oeil);
-    rayon.set(oeil, vers.clone().normalize()); rayon.far = vers.length();
-    if (vers.length() < 30 && !toucheCarte(oeil, rayon.ray.direction, rayon.far) && Math.random() < .35) subir(9, id);
-    if (etat !== 'jeu') return;
-  }
-}
-
-// ---------- Réglages, boutique, battle pass ----------
-const reglages = { map: Object.keys(CARTES)[0], max: 8, couteau: false };
-const lire = () => Object.assign(reglages, { map: $('map').value, max: +$('max').value, couteau: $('couteau').checked });
-const prog = { xp: 0, pieces: 300, cheats: [], armes: [], reclame: 1, jour: '' };
-const BOUTIQUE = { KeyF: ['Vitesse', 'Commun', 200], KeyV: ['Super saut', 'Rare', 400], KeyG: ['Wallhack', 'Épique', 800], KeyE: ['Aimbot', 'Légendaire', 1500] };
-const sauverProg = () => uid && fs.doc('progression/' + uid).set(prog).catch(e => message(`Progression non enregistrée : ${e.code}`));
-if (fs) firebase.auth().onAuthStateChanged(async u => {
-  if (!u) return;
-  try { const d = await fs.doc('progression/' + u.uid).get(); if (d.exists) Object.assign(prog, d.data()); }
-  catch (e) { message(`Progression illisible : ${e.code}`); }
-});
-const niveau = () => 1 + Math.floor(prog.xp / 300);
-function gagnerXP() {
-  prog.xp += 100; prog.pieces += 50;
-  sauverProg();
-}
-const aujourdhui = () => new Date().toLocaleDateString('fr-CA');
-const recompense = n => n === 50 ? 'AK' : n % 5 === 0 ? 'Coffre' : '100 pièces';
-function donnerArme() {
-  const reste = ['pistolet', 'fusil', 'pompe'].filter(a => !prog.armes.includes(a));
-  if (!reste.length) { prog.pieces += 250; return 'doublon, +250 pièces'; }
-  const a = reste[Math.floor(Math.random() * reste.length)];
-  prog.armes.push(a);
-  return ARMES.find(x => x.id === a).nom + ' débloqué';
-}
-$('coffre').onclick = () => {
-  if (prog.pieces < 500) return boutique('Il faut 500 pièces.');
-  prog.pieces -= 500;
-  const gain = donnerArme(); sauverProg(); boutique(`Coffre : ${gain}`);
-};
-$('cadeau').onclick = () => {
-  if (prog.jour === aujourdhui()) return;
-  prog.jour = aujourdhui(); prog.pieces += 200; sauverProg(); boutique('Cadeau du jour : +200 pièces');
-};
-$('reclamer').onclick = () => {
-  const gains = [];
-  while (prog.reclame < Math.min(niveau(), 50)) {
-    const n = ++prog.reclame;
-    if (n === 50) { prog.armes.push('ak'); gains.push('AK débloquée'); }
-    else if (n % 5 === 0) gains.push(donnerArme());
-    else prog.pieces += 100;
-  }
-  sauverProg(); boutique(['Récompenses récupérées', ...gains].join(', '));
-};
-function debloquer(k) { prog.cheats.push(k); sauverProg(); }
-function boutique(info = '') {
-  ecran('boutique');
-  $('solde').textContent = `${prog.pieces} pièces · Niveau ${niveau()} · ${prog.xp % 300}/300 XP`;
-  $('passe').replaceChildren(...Array.from({ length: 49 }, (_, i) => {
-    const n = i + 2, d = document.createElement('div');
-    d.textContent = `Niv. ${n}\n${recompense(n)}${n <= prog.reclame ? '\n✓' : ''}`;
-    d.className = n <= prog.reclame ? 'pris' : n <= niveau() ? 'dispo' : '';
-    return d;
-  }));
-  $('reclamer').disabled = Math.min(niveau(), 50) <= prog.reclame;
-  $('cadeau').disabled = prog.jour === aujourdhui();
-  $('resultatPack').textContent = info;
-  $('articles').replaceChildren(...Object.entries(BOUTIQUE).map(([k, [nom, rarete, prix]]) => {
-    const b = document.createElement('button'), a = prog.cheats.includes(k);
-    b.textContent = `${nom} (${rarete}) : ${a ? 'possédé' : prix}`;
-    b.disabled = a || prog.pieces < prix;
-    b.onclick = () => { prog.pieces -= prix; debloquer(k); boutique(); };
-    return b;
-  }));
-}
-$('ouvrirBoutique').onclick = () => boutique();
-$('fermer').onclick = () => ecran('menu');
-$('pack').onclick = () => {
-  if (prog.pieces < 300) return boutique('Il faut 300 pièces.');
-  prog.pieces -= 300;
-  const n = Math.random() * 100, k = n < 55 ? 'KeyF' : n < 85 ? 'KeyV' : n < 97 ? 'KeyG' : 'KeyE';
-  $('resultatPack').textContent = 'Ouverture…'; $('pack').disabled = true;
-  setTimeout(() => {
-    const [nom, rarete] = BOUTIQUE[k], double = prog.cheats.includes(k);
-    if (double) { prog.pieces += 100; sauverProg(); } else debloquer(k);
-    $('pack').disabled = false;
-    boutique(`${rarete.toUpperCase()} : ${nom}${double ? ' (doublon, +100 pièces)' : ''}`);
-  }, 1500);
-};
-
-// ---------- Sang et laser ----------
-const effets = {};
-for (const [n, f] of [['laser', 'laser_shot'], ['eclat', 'blood_splash_flat'], ['flaque', 'small_blood_splatter']])
-  new THREE.GLTFLoader().load(`assets/models/effects/${f}.glb`, g => {
-    const b = new THREE.Box3().setFromObject(g.scene), t = b.getSize(new THREE.Vector3());
-    g.scene.position.sub(b.getCenter(new THREE.Vector3()));
-    const axe = new THREE.Group(), fin = new THREE.Group();
-    axe.add(g.scene);
-    if (n === 'laser') { if (t.x > t.z && t.x > t.y) axe.rotation.y = Math.PI / 2; else if (t.y > t.z) axe.rotation.x = Math.PI / 2; }
-    axe.scale.setScalar(1 / Math.max(t.x, t.y, t.z));
-    fin.add(axe); effets[n] = fin;
-  });
-function effet(nom, point, duree, regler) {
-  if (!effets[nom]) return;
-  const o = effets[nom].clone();
-  o.position.copy(point); regler(o); scene.add(o);
-  setTimeout(() => scene.remove(o), duree);
-}
-function laser(fin) {
-  const debut = camera.localToWorld(new THREE.Vector3(.16, -.17, -.9));
-  effet('laser', debut.clone().lerp(fin, .5), 80, o => { o.lookAt(fin); o.scale.set(1, 1, debut.distanceTo(fin)); });
-}
-
-// ---------- Modèles 3D ----------
-rendu.outputEncoding = THREE.sRGBEncoding;
-const loader = new THREE.GLTFLoader();
-const charger = (chemin, ok) => loader.load('assets/models/' + chemin + '.glb', ok, undefined,
-  () => message(`Modèle introuvable : ${chemin}.glb (lance le jeu depuis un serveur)`));
-let frappe = -9, robot = null, bras = null;
-const matieres = (o, f) => o.traverse(m => m.isMesh && [].concat(m.material).forEach(f));
-const adoucir = o => matieres(o, m => { if ('metalness' in m) m.metalness = Math.min(m.metalness, .3); });
-
-// rot : tourne le canon vers l'avant ; long : longueur en mètres ; d / g : main droite / gauche
-[['g17', 0, .24, [0,-.06,.07], [-.03,-.09,.06]],
- ['fx-05_fusil_de_asalto_mexicano_low_poly', 0, .7, [0,-.07,.12], [0,-.05,-.14]],
- ['ak-47', Math.PI / 2, .72, [0,-.07,.1], [0,-.04,-.15]],
- ['low-poly_spas-12', Math.PI / 2, .72, [0,-.07,.1], [0,-.04,-.15]],
- ['utility_knife', -Math.PI / 2, .28, [0,-.02,.08], [-.3,-.2,.1]]
-].forEach(([f, rot, long, d, g], i) => charger('weapons/' + f, gltf => {
-  const axe = new THREE.Group(), groupe = new THREE.Group();
-  axe.add(gltf.scene); axe.rotation.y = rot;
-  const boite = new THREE.Box3().setFromObject(axe), taille = boite.getSize(new THREE.Vector3());
-  const k = long / taille.z;
-  axe.scale.setScalar(k);
-  axe.position.copy(boite.getCenter(new THREE.Vector3())).multiplyScalar(-k);
-  groupe.add(axe);
-  adoucir(groupe);
-  matieres(groupe, m => m.userData.base = m.color.getHex());
-  groupe.traverse(o => o.frustumCulled = false);
-  vignette(groupe, i);
-  const pieces = ['Magazine_1', 'bm_magazine_low', 'bm_magazineBottom_low', 'Cube_Material006_0']
-    .map(n => groupe.getObjectByName(n)).filter(Boolean);
-  const culasse = groupe.getObjectByName('Slide_2');
-  [...pieces, culasse].forEach(o => o && (o.userData.repos = o.position.clone()));
-  vues[i] = { groupe, pieces, culasse, d: new THREE.Vector3(...d), g: new THREE.Vector3(...g) };
-  modele.add(groupe);
-  montrerArme(arme);
-}));
-
-// Image de chaque modèle dans sa case
-for (let i = 0; i < 5; i++) $('cases').append(Object.assign(new Image(), { alt: ARMES[i].nom }));
-function vignette(objet, i) {
-  const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-  r.setSize(192, 104);
-  const s = new THREE.Scene(), t = new THREE.Box3().setFromObject(objet).getSize(new THREE.Vector3());
-  const l = Math.max(t.z, t.y * 1.85) * .55;
-  const c = new THREE.OrthographicCamera(-l, l, l / 1.85, -l / 1.85, .01, 10);
-  c.position.set(2, 0, 0); c.lookAt(0, 0, 0);
-  s.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.6), objet);
-  r.render(s, c);
-  $('cases').children[i].src = r.domElement.toDataURL();
-  s.remove(objet); r.dispose(); r.forceContextLoss();
-}
-function montrerArme(i) {
-  vues.forEach((v, n) => v.groupe.visible = n === i);
-  [...$('cases').children].forEach((c, n) => { c.classList.toggle('choisie', n === i); c.classList.toggle('bloquee', n !== 4 && !prog.armes.includes(ARMES[n].id)); });
-}
-
-// ---------- Robot ----------
-function preparer(scene3d) {
-  const sol = [];
-  scene3d.traverse(o => { if (o.name.startsWith('Ground')) sol.push(o); if (o.isMesh) o.frustumCulled = false; });
-  sol.forEach(o => o.removeFromParent());
-  adoucir(scene3d);
-  scene3d.updateMatrixWorld(true);
-  const os = debut => { let r; scene3d.traverse(o => { if (!r && o.isBone && o.name.startsWith(debut)) r = o; }); return r; };
-  const y = n => os(n).getWorldPosition(new THREE.Vector3()).y;
-  const pied = y('Bip001_L_Toe0'), k = 1.65 / (y('Bip001_Head') - pied);
-  scene3d.scale.multiplyScalar(k);
-  scene3d.rotation.y = Math.PI;
-  return { os, pied: pied * k };
-}
-charger('characters/biped_robot', gltf => {
-  gltf.animations.forEach(a => a.tracks = a.tracks.filter(p => !(p.name.endsWith('.position') && /rootJoint|Bip001_0|Pelvis/.test(p.name))));
-  robot = gltf;
-  Object.values(ennemis).forEach(equiper);
-});
-function equiper(e) {
-  if (!robot || e.mixer) return;
-  const s = THREE.SkeletonUtils.clone(robot.scene), { pied } = preparer(s);
-  s.position.y = .05 - pied;
-  e.g.children.forEach(m => m.material.visible = false); // les boîtes restent pour les tirs
-  e.g.add(s);
-  e.mixer = new THREE.AnimationMixer(s);
-  e.mixer.clipAction(robot.animations[0]).play();
-  e.avant = e.g.position.clone();
-}
-
-// Bras à la première personne : on ne garde que les triangles des bras
-charger('characters/biped_robot', gltf => {
-  const s = gltf.scene, { os } = preparer(s);
-  s.traverse(m => {
-    if (!m.isSkinnedMesh) return;
-    const geo = m.geometry, idx = geo.index, j = geo.attributes.skinIndex, w = geo.attributes.skinWeight, garde = [];
-    const poids = (v, c) => [w.getX(v), w.getY(v), w.getZ(v), w.getW(v)][c];
-    const estBras = v => {
-      let n = 0;
-      for (let c = 1; c < 4; c++) if (poids(v, c) > poids(v, n)) n = c;
-      return /UpperArm|Forearm|Hand|Finger/.test(m.skeleton.bones[[j.getX(v), j.getY(v), j.getZ(v), j.getW(v)][n]].name);
-    };
-    const total = idx ? idx.count : geo.attributes.position.count;
-    for (let t = 0; t < total; t += 3) {
-      const tri = [0, 1, 2].map(c => idx ? idx.getX(t + c) : t + c);
-      if (tri.every(estBras)) garde.push(...tri);
-    }
-    geo.setIndex(garde);
-  });
-  camera.add(s);
-  camera.updateMatrixWorld(true);
-  const milieu = new THREE.Vector3(), p = new THREE.Vector3();
-  for (const c of 'LR') milieu.add(os(`Bip001_${c}_UpperArm`).getWorldPosition(p));
-  s.position.add(new THREE.Vector3(.04, -.27, -.04).sub(camera.worldToLocal(milieu.multiplyScalar(.5))));
-  bras = { s };
-  for (const c of 'LR') {
-    const b = n => os(`Bip001_${c}_${n}`);
-    const doigts = ['Finger1_', 'Finger11', 'Finger12', 'Finger2_', 'Finger21', 'Finger22', 'Finger01', 'Finger02'].map(b);
-    bras[c] = { haut: b('UpperArm'), avant: b('Forearm'), main: b('Hand'), index: b('Finger1_'), doigts };
-  }
-  [bras.L, bras.R].forEach(m => {
-    [m.haut, m.avant, m.main, ...m.doigts].forEach(o => o.userData.q = o.quaternion.clone());
-  });
-});
-
-const pos = o => o.getWorldPosition(new THREE.Vector3());
-function viser(os, enfant, cible) {
-  const o = pos(os), q = new THREE.Quaternion().setFromUnitVectors(pos(enfant).sub(o).normalize(), cible.clone().sub(o).normalize());
-  q.multiply(os.getWorldQuaternion(new THREE.Quaternion()));
-  os.quaternion.copy(os.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
-  os.updateMatrixWorld(true);
-}
-function poserBras(m, cible, cote, serrage, gachette) {
-  [m.haut, m.avant, m.main, ...m.doigts].forEach(o => o.quaternion.copy(o.userData.q));
-  m.haut.updateMatrixWorld(true);
-  const s = pos(m.haut), e = pos(m.avant), l1 = s.distanceTo(e), l2 = e.distanceTo(pos(m.main));
-  const dir = cible.clone().sub(s), d = Math.min(dir.length(), (l1 + l2) * .999);
-  dir.normalize();
-  const coude = new THREE.Vector3(cote * .7, -1, .1).applyQuaternion(camera.quaternion);
-  coude.addScaledVector(dir, -coude.dot(dir)).normalize();
-  const a = Math.acos(THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
-  viser(m.haut, m.avant, s.clone().addScaledVector(dir, Math.cos(a) * l1).addScaledVector(coude, Math.sin(a) * l1));
-  viser(m.avant, m.main, cible);
-  const avant = new THREE.Vector3(-cote * .6, .1, -1).applyQuaternion(camera.quaternion);
-  viser(m.main, m.index, pos(m.main).add(avant));
-  // Doigts : pliage autour de l'axe Z du squelette Biped
-  m.doigts.forEach((o, n) => o.rotateZ(n >= 6 ? serrage * .4 : n < 3 && gachette !== null ? gachette : serrage));
-  m.haut.updateMatrixWorld(true);
-}
-function bougerPiece(o, bas, arriere) {
-  o.position.copy(o.userData.repos);
-  o.parent.updateWorldMatrix(true, false);
-  const v = new THREE.Vector3(0, -bas, arriere).applyQuaternion(modele.getWorldQuaternion(new THREE.Quaternion()));
-  o.position.copy(o.parent.worldToLocal(o.parent.localToWorld(o.position.clone()).add(v)));
-}
-const lisse = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
-function animer(dt, t) {
-  for (const e of Object.values(ennemis)) if (e.mixer) {
-    if (e.avant.distanceToSquared(e.g.position) > 1e-5) e.mixer.update(dt);
-    e.avant.copy(e.g.position);
-  }
-  const v = vues[arme];
-  if (!v) return;
-  const a = ARMES[arme];
-  const p = recharge ? THREE.MathUtils.clamp(1 - (recharge - t) / a.rech, 0, 1) : 0;
-  const penche = lisse(0, .2, p) * (1 - lisse(.8, 1, p));
-  const sorti = lisse(.15, .35, p) * (1 - lisse(.55, .75, p));
-  const coup = a.mun ? 0 : Math.sin(Math.min(1, (t - frappe) / .3) * Math.PI);
-  modele.rotation.set(penche * .25 - coup * .5, coup * .7, penche * .55);
-  modele.position.x = .16 - coup * .12;
-  if (!a.mun) modele.position.z = -.5 - coup * .18;
-  modele.updateWorldMatrix(true, true);
-  v.pieces.forEach(o => bougerPiece(o, sorti * .22, 0));
-  if (v.culasse) bougerPiece(v.culasse, 0, Math.max(0, 1 - (t - frappe) / .1) * .035);
-  if (!bras) return;
-  camera.updateMatrixWorld(true);
-  const gauche = v.g.clone();
-  // La main gauche va chercher le chargeur (ou la cartouche) puis revient
-  if (recharge) gauche.lerp(new THREE.Vector3(-.02, -.1 - sorti * .22, a.id === 'pompe' ? .02 : -.02), penche);
-  if (a.id === 'pompe' && !recharge) gauche.z += Math.sin(THREE.MathUtils.clamp((t - frappe - .35) / .35, 0, 1) * Math.PI) * .09;
-  poserBras(bras.R, modele.localToWorld(v.d.clone()), 1, .85, t - frappe < .12 ? .8 : .35);
-  poserBras(bras.L, modele.localToWorld(gauche), -1, a.mun ? .7 : .3, null);
-}
-
-let avant = performance.now();
-function boucle(maintenant) {
-  requestAnimationFrame(boucle);
-  const dt = Math.min((maintenant - avant) / 1000, .05), t = maintenant / 1000;
-  avant = maintenant;
-  if (etat === 'jeu' && (db || document.pointerLockElement)) {
-    bouger(dt);
-    if (!db) bots(dt, t);
-    if (clic && ARMES[arme].auto) tirer(t);
-    if (recharge && t >= recharge) {
-      const a = ARMES[arme];
-      recharge = 0;
-      munitions[arme] = a.id === 'pompe' ? munitions[arme] + 1 : a.mun;
-      if (a.id === 'pompe') recharger(t);
-    }
-    if (db && etat === 'jeu' && t - dernierEnvoi > .08) { dernierEnvoi = t; envoyer(); }
-  }
-  if (etat === 'jeu') {
-    if (ARMES[arme].mun) modele.position.z += (-.5 - modele.position.z) * .2;
-    animer(dt, t);
-    const rival = Math.max(0, ...Object.values(ennemis).map(e => e.k));
-    $('score').textContent = `Toi ${joueur.k} / ${BUT}   Meilleur rival ${rival}`;
-    $('vie').textContent = `Vie ${Math.ceil(joueur.vie)}`;
-    $('arme').textContent = `${ARMES[arme].nom} ${ARMES[arme].mun ? munitions[arme] + '/' + ARMES[arme].mun : ''}${recharge ? ' (recharge)' : ''}`;
-    $('pouvoirs').textContent = Object.keys(cheats).map(k => {
-      const c = cheats[k], reste = Math.ceil(((c.pret || 0) - performance.now()) / 1000);
-      return `${c.nom} : ${!prog.cheats.includes(k) ? 'boutique' : actif(k) ? 'actif' : reste > 0 ? reste + ' s' : 'prêt'}`;
-    }).join('\n');
-    for (const e of Object.values(ennemis))
-      e.g.traverse(m => { if (!m.isMesh) return; [].concat(m.material).forEach(x => x.depthTest = !actif('KeyG')); m.renderOrder = actif('KeyG') ? 1 : 0; });
-  }
-  modele.visible = etat === 'jeu';
-  if (bras) bras.s.visible = etat === 'jeu';
-  rendu.render(scene, camera);
-}
-requestAnimationFrame(boucle);
+<script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
