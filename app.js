@@ -1,5 +1,6 @@
 // Colle ici la configuration Firebase (laisser vide = entraînement contre des bots)
-const FIREBASE_CONFIG = { apiKey: '', authDomain: '', databaseURL: '', projectId: '', appId: '' };
+const FIREBASE_CONFIG = { apiKey: 'AIzaSyCOfQbyzYj8Cj1iWMpDdVqFbtGKQDytylw', authDomain: 'robot-cheater.firebaseapp.com',
+  databaseURL: 'https://robot-cheater-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'robot-cheater', appId: '1:144959205401:web:722d72c9fcba31fdc7fa88' };
 
 const MUSIQUES = {};
 ['lobby','matchmaking','combat','victoire','defaite'].forEach(n => MUSIQUES[n] = `assets/musics/musique-${n}.mp3`);
@@ -16,7 +17,7 @@ const ARMES = [
   { nom: 'Fusil d’assaut', id: 'fusil', deg: 16, cad: .1, mun: 30, rech: 2, auto: true, c: 0x3d6b4f },
   { nom: 'AK', id: 'ak', deg: 24, cad: .14, mun: 30, rech: 2.2, auto: true, c: 0x8a5a2b },
   { nom: 'Pompe', id: 'pompe', deg: 13, cad: .9, mun: 6, rech: .45, plombs: 7, disp: .06, c: 0x33334d },
-  { nom: 'Couteau', id: 'couteau', deg: 55, cad: .5, portee: 2.5, c: 0xdddddd }
+  { nom: 'Couteau', id: 'couteau', deg: 999, cad: .5, portee: 2.5, c: 0xdddddd }
 ];
 const BUT = 15;
 const $ = id => document.getElementById(id);
@@ -48,23 +49,72 @@ function bloc(w, h, d, couleur, x, y, z, parent = scene) {
   parent.add(m);
   return m;
 }
-// Carte : grande arène
-bloc(60, 1, 60, 0x494d7a, 0, -.5, 0);
-const murs = [
-  [60,6,1,0,-30],[60,6,1,0,30],[1,6,60,-30,0],[1,6,60,30,0],
-  [8,3,1,0,-10],[8,3,1,0,10],[1,3,8,-12,0],[1,3,8,12,0],
-  [4,1.4,4,0,0],[3,2.5,3,-18,-18],[3,2.5,3,18,18],[6,1.4,2,-16,15],[6,1.4,2,16,-15]
-].map(([w,h,d,x,z], i) => bloc(w, h, d, i < 4 ? 0x2b2e63 : 0xff3d9a, x, h / 2, z));
-scene.updateMatrixWorld();
-const boites = murs.map(m => new THREE.Box3().setFromObject(m));
-function bloque(p) {
-  const b = new THREE.Box3(new THREE.Vector3(p.x - .4, p.y + .01, p.z - .4), new THREE.Vector3(p.x + .4, p.y + 1.8, p.z + .4));
-  return boites.some(o => o.intersectsBox(b));
+// ---------- Cartes GLB et collisions (grille de triangles) ----------
+const CARTES = { fps_shooter_game_arena_map_v3: 45, town_arena_tdm_shooting_map: 100, low_poly_industrial_zone: 70, desert_map: 70 };
+let grille = new Map(), carte = null, demi = 20, niveauSol = 0, nomCarte = '';
+const BAS = new THREE.Vector3(0, -1, 0), C = 3, cle = (x, z) => Math.floor(x / C) + ',' + Math.floor(z / C);
+function toucheCarte(o, dir, loin) {
+  const ray = new THREE.Ray(o, dir), vus = new Set(), p = new THREE.Vector3(), q = new THREE.Vector3();
+  let mieux = null;
+  const plat = Math.hypot(dir.x, dir.z), pas = plat > .01 ? 1 / plat : loin;
+  for (let d = 0; d <= loin + pas; d += pas) {
+    ray.at(Math.min(d, loin), q);
+    const k = cle(q.x, q.z);
+    if (!vus.has(k)) {
+      vus.add(k);
+      for (const t of grille.get(k) || []) {
+        if (!ray.intersectTriangle(t.a, t.b, t.c, false, p)) continue;
+        const dist = o.distanceTo(p);
+        if (dist <= loin && (!mieux || dist < mieux.distance)) mieux = { distance: dist, point: p.clone() };
+      }
+    }
+    if (mieux && mieux.distance <= d - C) break;
+    if (d >= loin) break;
+  }
+  return mieux;
+}
+async function chargerCarte(nom) {
+  if (nom === nomCarte) return;
+  const gltf = await new THREE.GLTFLoader().loadAsync(`assets/models/maps/${nom}.glb`);
+  if (carte) scene.remove(carte);
+  carte = gltf.scene;
+  let boite = new THREE.Box3().setFromObject(carte);
+  const t = boite.getSize(new THREE.Vector3()), k = CARTES[nom] / Math.max(t.x, t.z);
+  carte.scale.multiplyScalar(k);
+  carte.position.copy(boite.getCenter(new THREE.Vector3()).multiplyScalar(-k));
+  carte.position.y = -boite.min.y * k;
+  scene.add(carte); carte.updateMatrixWorld(true);
+  demi = CARTES[nom] / 2; grille = new Map();
+  carte.traverse(m => {
+    if (!m.isMesh) return;
+    const pos = m.geometry.attributes.position, idx = m.geometry.index, n = idx ? idx.count : pos.count;
+    for (let i = 0; i < n; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(j => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i + j) : i + j).applyMatrix4(m.matrixWorld));
+      const tri = { a, b, c };
+      for (let x = Math.floor(Math.min(a.x, b.x, c.x) / C); x <= Math.floor(Math.max(a.x, b.x, c.x) / C); x++)
+        for (let z = Math.floor(Math.min(a.z, b.z, c.z) / C); z <= Math.floor(Math.max(a.z, b.z, c.z) / C); z++) {
+          const cl = x + ',' + z;
+          if (!grille.has(cl)) grille.set(cl, []);
+          grille.get(cl).push(tri);
+        }
+    }
+  });
+  const sols = [];
+  for (let i = 0; i < 80; i++) { const h = toucheCarte(new THREE.Vector3(hasard(demi), 200, hasard(demi)), BAS, 400); if (h) sols.push(h.point.y); }
+  niveauSol = sols.sort((a, b) => a - b)[Math.floor(sols.length * .3)] || 0;
+  nomCarte = nom;
+}
+const sol = (x, y, z) => toucheCarte(new THREE.Vector3(x, y, z), BAS, 60);
+function libre(p, dx, dz) {
+  const d = Math.hypot(dx, dz);
+  return !d || [.8, 1.5].every(h => !toucheCarte(new THREE.Vector3(p.x, p.y + h, p.z), new THREE.Vector3(dx / d, 0, dz / d), d + .35));
 }
 function pointLibre() {
-  const p = new THREE.Vector3();
-  do p.set(hasard(54), 0, hasard(54)); while (bloque(p));
-  return p;
+  for (let i = 0; i < 200; i++) {
+    const h = sol(hasard(demi * 1.6), niveauSol + 40, hasard(demi * 1.6));
+    if (h && Math.abs(h.point.y - niveauSol) < 1.5) return h.point;
+  }
+  return new THREE.Vector3(0, niveauSol + 2, 0);
 }
 
 // Arme visible
@@ -80,7 +130,7 @@ if (FIREBASE_CONFIG.apiKey) {
 const joueur = { pos: new THREE.Vector3(), vy: 0, vie: 100, k: 0, sol: true, glisse: 0 };
 const ennemis = {};
 const touches = {};
-const cheats = { KeyF: { nom: 'F Vitesse' }, KeyV: { nom: 'V Super saut' }, KeyG: { nom: 'G Vision' } };
+const cheats = { KeyF: { nom: 'F Vitesse' }, KeyV: { nom: 'V Super saut' }, KeyG: { nom: 'G Wallhack' }, KeyE: { nom: 'E Aimbot' } };
 let arme = 0, munitions = [], tirPret = 0, recharge = 0, clic = false;
 const actif = c => cheats[c].fin > performance.now();
 
@@ -156,11 +206,12 @@ function reapparaitre() {
   munitions = ARMES.map(a => a.mun);
 }
 function changerArme(i) {
+  if (reglages.couteau) i = 4;
   arme = i; recharge = 0;
   montrerArme(i);
 }
 function ecran(nom) {
-  ['menu','attente','pause','fin'].forEach(e => $(e).classList.toggle('cache', e !== nom));
+  ['menu','attente','pause','fin','boutique'].forEach(e => $(e).classList.toggle('cache', e !== nom));
   $('hud').classList.toggle('cache', etat !== 'jeu');
 }
 
@@ -170,10 +221,12 @@ function lancer(salle) {
   salleActuelle = salle;
   base = db && db.ref('cheatffa/' + salle);
   etat = 'matchmaking'; ecran('attente'); jouerMusique('matchmaking');
-  setTimeout(() => { if (essai === jeton) entrer(); }, 3000);
+  Promise.all([chargerCarte(reglages.map), new Promise(ok => setTimeout(ok, 2000))])
+    .then(() => { if (essai === jeton) entrer(); })
+    .catch(() => { menu(); message(`Carte introuvable : ${reglages.map}.glb`); });
 }
 function entrer() {
-  $('salle').textContent = salleActuelle === 'public' ? 'Partie publique' : `Partie privée, code : ${salleActuelle}`;
+  $('salle').textContent = salleActuelle.startsWith('public') ? 'Partie publique' : `Partie privée, code : ${salleActuelle}`;
   etat = 'jeu'; joueur.k = 0; reapparaitre(); changerArme(0);
   for (const c in cheats) cheats[c].fin = cheats[c].pret = 0;
   jouerMusique('combat'); ecran('pause');
@@ -227,7 +280,7 @@ function menu() {
 }
 
 function marquer() {
-  joueur.k++; son('elimination');
+  joueur.k++; son('elimination'); gagnerXP();
   if (joueur.k >= BUT) terminer(true);
 }
 function subir(n, auteur) {
@@ -258,19 +311,32 @@ function tirer(t) {
   modele.position.z = -.44;
   frappe = t;
   const degats = {};
+  if (actif('KeyE')) viserAuto();
   camera.updateMatrixWorld();
   for (let i = 0; i < (a.plombs || 1); i++) {
     rayon.setFromCamera(new THREE.Vector2(hasard(a.disp || .01), hasard(a.disp || .01)), camera);
     rayon.far = a.portee || 100;
     scene.updateMatrixWorld();
-    const h = rayon.intersectObjects([...murs, ...Object.values(ennemis).flatMap(e => e.g.children)], false)[0];
-    if (!h) continue;
+    const h = rayon.intersectObjects(Object.values(ennemis).flatMap(e => e.g.children), false)[0];
+    const mur = toucheCarte(rayon.ray.origin, rayon.ray.direction, h ? h.distance : rayon.far);
+    if (a.mun) laser(mur ? mur.point : h ? h.point : rayon.ray.at(60, new THREE.Vector3()));
+    if (mur || !h) continue;
     const id = h.object.userData.id;
-    if (id) degats[id] = (degats[id] || 0) + a.deg * (h.object.name === 'tete' ? 2 : 1);
+    degats[id] = (degats[id] || 0) + a.deg * (h.object.name === 'tete' ? 2 : 1);
+    effet('eclat', h.point, 250, o => { o.quaternion.copy(camera.quaternion); o.scale.setScalar(.9); });
+    const s0 = sol(h.point.x, h.point.y, h.point.z);
+    if (s0) effet('flaque', s0.point.setY(s0.point.y + .02), 8000, o => o.scale.setScalar(1.2));
   }
   for (const id in degats) {
     if (etat === 'jeu') toucher(id, degats[id]);
   }
+}
+function viserAuto() {
+  const oeil = camera.position;
+  const cibles = Object.values(ennemis).map(e => e.g.position.clone().setY(e.g.position.y + 1.6))
+    .filter(c => !toucheCarte(oeil, c.clone().sub(oeil).normalize(), oeil.distanceTo(c)))
+    .sort((a, b) => oeil.distanceTo(a) - oeil.distanceTo(b));
+  if (cibles[0]) { camera.lookAt(cibles[0]); camera.rotation.z = 0; }
 }
 function recharger(t) {
   const a = ARMES[arme];
@@ -289,7 +355,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR') recharger(t);
   if ((e.code === 'ShiftLeft' || e.code === 'KeyC') && joueur.sol) { joueur.glisse = .7; son('glissade'); }
   const c = cheats[e.code];
-  if (c && performance.now() > (c.pret || 0)) { c.fin = performance.now() + 5000; c.pret = performance.now() + 20000; }
+  if (c && prog.cheats.includes(e.code) && performance.now() > (c.pret || 0)) { c.fin = performance.now() + 5000; c.pret = performance.now() + 20000; }
 });
 addEventListener('keyup', e => touches[e.code] = false);
 addEventListener('mousedown', () => { if (document.pointerLockElement) { clic = true; tirer(performance.now() / 1000); } });
@@ -303,11 +369,14 @@ document.addEventListener('pointerlockchange', () => {
   clic = false;
   if (etat === 'jeu') ecran(document.pointerLockElement ? null : 'pause');
 });
-$('jouer').onclick = () => lancer('public');
+$('jouer').onclick = () => { lire(); lancer(`public-${reglages.map}-${+reglages.couteau}`); };
 $('creer').onclick = () => {
   if (!db) return message('Les parties privées demandent la configuration Firebase.');
   const lettres = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  if (!uid) return message('Connexion en cours…');
+  lire();
   lancer(Array.from(crypto.getRandomValues(new Uint8Array(6)), n => lettres[n % 32]).join(''));
+  base.child('infos').set(reglages);
 };
 $('rejoindre').onclick = async () => {
   if (!db || !uid) return message('Connexion Firebase nécessaire.');
@@ -316,7 +385,10 @@ $('rejoindre').onclick = async () => {
   try {
     const s = await db.ref(`cheatffa/${code}/joueurs`).once('value');
     if (!s.exists()) return message('Aucune partie avec ce code.');
-    if (etat === 'lobby') { message(''); lancer(code); }
+    const infos = (await db.ref(`cheatffa/${code}/infos`).once('value')).val();
+    if (!infos) return message('Partie invalide.');
+    if (s.numChildren() >= infos.max) return message('Partie pleine.');
+    if (etat === 'lobby') { message(''); Object.assign(reglages, infos); lancer(code); }
   } catch (e) { message(`Impossible de rejoindre : ${e.code || e.message}`); }
 };
 $('reprendre').onclick = () => rendu.domElement.requestPointerLock();
@@ -329,20 +401,15 @@ function bouger(dt) {
   joueur.glisse = Math.max(0, joueur.glisse - dt);
   const v = (joueur.glisse ? 13 : 7) * (actif('KeyF') ? 1.7 : 1) * dt / (Math.hypot(av, cote) || 1);
   const s = Math.sin(camera.rotation.y), c = Math.cos(camera.rotation.y), p = joueur.pos;
-  for (const [axe, d] of [['x', (-s * av + c * cote) * v], ['z', (-c * av - s * cote) * v]]) {
-    p[axe] += d;
-    if (bloque(p)) p[axe] -= d;
-  }
+  for (const [dx, dz] of [[(-s * av + c * cote) * v, 0], [0, (-c * av - s * cote) * v]])
+    if (libre(p, dx, dz)) { p.x += dx; p.z += dz; }
   if (touches.Space && joueur.sol) { joueur.vy = actif('KeyV') ? 13 : 7.5; son('saut'); }
   joueur.vy -= 20 * dt;
-  const y = p.y;
   p.y += joueur.vy * dt;
-  joueur.sol = false;
-  if (p.y <= 0 || bloque(p)) {
-    joueur.sol = joueur.vy < 0;
-    p.y = p.y <= 0 ? 0 : y;
-    joueur.vy = 0;
-  }
+  const h = sol(p.x, p.y + .7, p.z);
+  joueur.sol = !!h && joueur.vy <= 0 && p.y <= h.point.y + .05;
+  if (joueur.sol) { p.y = h.point.y; joueur.vy = 0; }
+  if (p.y < niveauSol - 15) reapparaitre();
   camera.position.set(p.x, p.y + (joueur.glisse ? 1 : 1.65), p.z);
 }
 function bots(dt, t) {
@@ -350,15 +417,86 @@ function bots(dt, t) {
     const e = ennemis[id], p = e.g.position;
     const dir = e.cible.clone().sub(p).setY(0);
     const suivant = p.clone().addScaledVector(dir.normalize(), 3 * dt);
-    if (bloque(suivant) || p.distanceTo(e.cible) < 1) e.cible = pointLibre();
-    else { p.copy(suivant); e.g.rotation.y = Math.atan2(-dir.x, -dir.z); }
+    const h = sol(suivant.x, p.y + .7, suivant.z);
+    if (!h || !libre(p, suivant.x - p.x, suivant.z - p.z) || Math.hypot(e.cible.x - p.x, e.cible.z - p.z) < 1) e.cible = pointLibre();
+    else { p.copy(suivant).setY(h.point.y); e.g.rotation.y = Math.atan2(-dir.x, -dir.z); }
     if (t < e.tir) continue;
     e.tir = t + 1 + Math.random();
     const oeil = p.clone().setY(p.y + 1.6), vers = camera.position.clone().sub(oeil);
     rayon.set(oeil, vers.clone().normalize()); rayon.far = vers.length();
-    if (vers.length() < 30 && !rayon.intersectObjects(murs).length && Math.random() < .35) subir(9, id);
+    if (vers.length() < 30 && !toucheCarte(oeil, rayon.ray.direction, rayon.far) && Math.random() < .35) subir(9, id);
     if (etat !== 'jeu') return;
   }
+}
+
+// ---------- Réglages, boutique, battle pass ----------
+const reglages = { map: Object.keys(CARTES)[0], max: 8, couteau: true };
+const lire = () => Object.assign(reglages, { map: $('map').value, max: +$('max').value, couteau: $('couteau').checked });
+const prog = { xp: 0, pieces: 300, cheats: [] };
+const BOUTIQUE = { KeyF: ['Vitesse', 'Commun', 200], KeyV: ['Super saut', 'Rare', 400], KeyG: ['Wallhack', 'Épique', 800], KeyE: ['Aimbot', 'Légendaire', 1500] };
+const sauverProg = () => uid && fs.doc('progression/' + uid).set(prog).catch(e => message(`Progression non enregistrée : ${e.code}`));
+if (fs) firebase.auth().onAuthStateChanged(async u => {
+  if (!u) return;
+  try { const d = await fs.doc('progression/' + u.uid).get(); if (d.exists) Object.assign(prog, d.data()); }
+  catch (e) { message(`Progression illisible : ${e.code}`); }
+});
+const niveau = () => 1 + Math.floor(prog.xp / 300);
+function gagnerXP() {
+  const avant = niveau();
+  prog.xp += 100; prog.pieces += 50;
+  if (niveau() > avant) prog.pieces += niveau() % 3 ? 100 : 500;
+  sauverProg();
+}
+function debloquer(k) { prog.cheats.push(k); sauverProg(); }
+function boutique(info = '') {
+  ecran('boutique');
+  $('solde').textContent = `${prog.pieces} pièces · Niveau ${niveau()} · ${prog.xp % 300}/300 XP`;
+  $('passe').textContent = 'Battle pass : ' + [1, 2, 3, 4, 5].map(i => niveau() + i).map(n => `niv. ${n} → ${n % 3 ? 100 : 500} pièces`).join(' | ');
+  $('resultatPack').textContent = info;
+  $('articles').replaceChildren(...Object.entries(BOUTIQUE).map(([k, [nom, rarete, prix]]) => {
+    const b = document.createElement('button'), a = prog.cheats.includes(k);
+    b.textContent = `${nom} (${rarete}) : ${a ? 'possédé' : prix}`;
+    b.disabled = a || prog.pieces < prix;
+    b.onclick = () => { prog.pieces -= prix; debloquer(k); boutique(); };
+    return b;
+  }));
+}
+$('ouvrirBoutique').onclick = () => boutique();
+$('fermer').onclick = () => ecran('menu');
+$('pack').onclick = () => {
+  if (prog.pieces < 300) return boutique('Il faut 300 pièces.');
+  prog.pieces -= 300;
+  const n = Math.random() * 100, k = n < 55 ? 'KeyF' : n < 85 ? 'KeyV' : n < 97 ? 'KeyG' : 'KeyE';
+  $('resultatPack').textContent = 'Ouverture…'; $('pack').disabled = true;
+  setTimeout(() => {
+    const [nom, rarete] = BOUTIQUE[k], double = prog.cheats.includes(k);
+    if (double) { prog.pieces += 100; sauverProg(); } else debloquer(k);
+    $('pack').disabled = false;
+    boutique(`${rarete.toUpperCase()} : ${nom}${double ? ' (doublon, +100 pièces)' : ''}`);
+  }, 1500);
+};
+
+// ---------- Sang et laser ----------
+const effets = {};
+for (const [n, f] of [['laser', 'laser_shot'], ['eclat', 'blood_splash_flat'], ['flaque', 'small_blood_splatter']])
+  new THREE.GLTFLoader().load(`assets/models/effects/${f}.glb`, g => {
+    const b = new THREE.Box3().setFromObject(g.scene), t = b.getSize(new THREE.Vector3());
+    g.scene.position.sub(b.getCenter(new THREE.Vector3()));
+    const axe = new THREE.Group(), fin = new THREE.Group();
+    axe.add(g.scene);
+    if (n === 'laser') { if (t.x > t.z && t.x > t.y) axe.rotation.y = Math.PI / 2; else if (t.y > t.z) axe.rotation.x = Math.PI / 2; }
+    axe.scale.setScalar(1 / Math.max(t.x, t.y, t.z));
+    fin.add(axe); effets[n] = fin;
+  });
+function effet(nom, point, duree, regler) {
+  if (!effets[nom]) return;
+  const o = effets[nom].clone();
+  o.position.copy(point); regler(o); scene.add(o);
+  setTimeout(() => scene.remove(o), duree);
+}
+function laser(fin) {
+  const debut = camera.localToWorld(new THREE.Vector3(.16, -.17, -.9));
+  effet('laser', debut.clone().lerp(fin, .5), 80, o => { o.lookAt(fin); o.scale.set(1, 1, debut.distanceTo(fin)); });
 }
 
 // ---------- Modèles 3D ----------
@@ -366,8 +504,7 @@ rendu.outputEncoding = THREE.sRGBEncoding;
 const loader = new THREE.GLTFLoader();
 const charger = (chemin, ok) => loader.load('assets/models/' + chemin + '.glb', ok, undefined,
   () => message(`Modèle introuvable : ${chemin}.glb (lance le jeu depuis un serveur)`));
-const SKINS = [null, 0xffd23f, 0xff3d9a, 0x3dd6ff];
-let skin = 0, frappe = -9, robot = null, bras = null;
+let frappe = -9, robot = null, bras = null;
 const matieres = (o, f) => o.traverse(m => m.isMesh && [].concat(m.material).forEach(f));
 const adoucir = o => matieres(o, m => { if ('metalness' in m) m.metalness = Math.min(m.metalness, .3); });
 
@@ -416,11 +553,6 @@ function montrerArme(i) {
   vues.forEach((v, n) => v.groupe.visible = n === i);
   [...$('cases').children].forEach((c, n) => c.classList.toggle('choisie', n === i));
 }
-addEventListener('keydown', e => {
-  if (e.code !== 'KeyT' || etat !== 'jeu' || !vues[arme]) return;
-  skin = (skin + 1) % SKINS.length;
-  matieres(vues[arme].groupe, m => m.color.setHex(SKINS[skin] ?? m.userData.base));
-});
 
 // ---------- Robot ----------
 function preparer(scene3d) {
@@ -570,7 +702,7 @@ function boucle(maintenant) {
     $('arme').textContent = `${ARMES[arme].nom} ${ARMES[arme].mun ? munitions[arme] + '/' + ARMES[arme].mun : ''}${recharge ? ' (recharge)' : ''}`;
     $('pouvoirs').textContent = Object.keys(cheats).map(k => {
       const c = cheats[k], reste = Math.ceil(((c.pret || 0) - performance.now()) / 1000);
-      return `${c.nom} : ${actif(k) ? 'actif' : reste > 0 ? reste + ' s' : 'prêt'}`;
+      return `${c.nom} : ${!prog.cheats.includes(k) ? 'boutique' : actif(k) ? 'actif' : reste > 0 ? reste + ' s' : 'prêt'}`;
     }).join('\n');
     for (const e of Object.values(ennemis))
       e.g.traverse(m => { if (!m.isMesh) return; [].concat(m.material).forEach(x => x.depthTest = !actif('KeyG')); m.renderOrder = actif('KeyG') ? 1 : 0; });
